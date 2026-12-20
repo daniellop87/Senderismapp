@@ -3,6 +3,7 @@
 import { fetchRetry, haversine } from './utils.js';
 
 const BROUTER_URL = 'https://brouter.de/brouter';
+const FOOT_PROFILES = new Set(['hiking-mountain', 'hiking-beta']);
 
 export const SPORTS = [
   // hiking-mountain sigue senderos y evita el asfalto mucho mejor que los demás perfiles a pie
@@ -19,37 +20,37 @@ export const sportById = (id) => SPORTS.find((s) => s.id === id) || SPORTS[0];
 
 // ---------- Categorías (estilo Komoot) ----------
 export const WAYTYPES = {
-  path: { label: 'Sendero', color: '#c6ff3d' },
-  alpine: { label: 'Sendero alpino', color: '#a770ff' },
-  track: { label: 'Pista / camino', color: '#ffc43d' },
-  footway: { label: 'Camino peatonal', color: '#3df2ff' },
-  steps: { label: 'Escaleras', color: '#7c5cff' },
-  cycleway: { label: 'Carril bici', color: '#3d8bff' },
-  street: { label: 'Calle / camino asfaltado', color: '#9aa4b2' },
-  road: { label: 'Carretera', color: '#ff2e88' },
-  ferry: { label: 'Ferry', color: '#15aabf' },
-  free: { label: 'Tramo libre (campo a través)', color: '#ff8a3d' },
-  unknown: { label: 'Desconocido', color: '#5b6472' },
+  path: { label: 'Sendero', color: '#b9d6c2' },
+  alpine: { label: 'Sendero alpino', color: '#ffffff' },
+  track: { label: 'Pista / camino', color: '#5b8f6e' },
+  footway: { label: 'Camino peatonal', color: '#7aa78a' },
+  steps: { label: 'Escaleras', color: '#a0b8a8' },
+  cycleway: { label: 'Carril bici', color: '#4f8a78' },
+  street: { label: 'Calle / camino asfaltado', color: '#7d8a83' },
+  road: { label: 'Carretera', color: '#5a6660' },
+  ferry: { label: 'Ferry', color: '#4f7d8a' },
+  free: { label: 'Tramo libre (campo a través)', color: '#dfe6e1' },
+  unknown: { label: 'Desconocido', color: '#3f4f45' },
 };
 
 export const SURFACES = {
-  paved: { label: 'Asfaltado / pavimentado', color: '#9aa4b2' },
-  gravel: { label: 'Grava / compactado', color: '#ffc43d' },
-  natural: { label: 'Tierra / natural', color: '#ff8a3d' },
-  grass: { label: 'Hierba', color: '#c6ff3d' },
-  rock: { label: 'Roca / piedra', color: '#a770ff' },
-  sand: { label: 'Arena', color: '#f0d58c' },
-  unknown: { label: 'Desconocida', color: '#5b6472' },
+  paved: { label: 'Asfaltado / pavimentado', color: '#7d8a83' },
+  gravel: { label: 'Grava / compactado', color: '#a7c4b0' },
+  natural: { label: 'Tierra / natural', color: '#5b8f6e' },
+  grass: { label: 'Hierba', color: '#3d8560' },
+  rock: { label: 'Roca / piedra', color: '#d5e0d8' },
+  sand: { label: 'Arena', color: '#c2c9a8' },
+  unknown: { label: 'Desconocida', color: '#3f4f45' },
 };
 
 export const SAC = {
-  T1: { label: 'T1 Senderismo', color: '#ffd43b' },
-  T2: { label: 'T2 Sendero de montaña', color: '#ff5c6c' },
-  T3: { label: 'T3 Montaña exigente', color: '#ff2e88' },
-  T4: { label: 'T4 Alpino', color: '#3d8bff' },
-  T5: { label: 'T5 Alpino exigente', color: '#1864ab' },
-  T6: { label: 'T6 Alpino difícil', color: '#a770ff' },
-  none: { label: 'Sin clasificar', color: '#5b6472' },
+  T1: { label: 'T1 Senderismo', color: '#3d6b52' },
+  T2: { label: 'T2 Sendero de montaña', color: '#5b8f6e' },
+  T3: { label: 'T3 Montaña exigente', color: '#8db89a' },
+  T4: { label: 'T4 Alpino', color: '#b9d6c2' },
+  T5: { label: 'T5 Alpino exigente', color: '#dfece3' },
+  T6: { label: 'T6 Alpino difícil', color: '#ffffff' },
+  none: { label: 'Sin clasificar', color: '#3f4f45' },
 };
 
 const SAC_MAP = {
@@ -126,7 +127,24 @@ export async function routeSegment(a, b, { profile, alt = 0, mode = 'route', sig
     return seg;
   }
 
-  const f = data.features[0];
+  let f = data.features[0];
+  let note = null;
+  // Los perfiles de senderismo evitan los senderos alpinos (SAC T4+) y para llegar a muchas cimas
+  // dan rodeos enormes. Si el rodeo es desproporcionado, se prueba el sendero directo.
+  const crow = haversine([a.lat, a.lng], [b.lat, b.lng]);
+  const len = +f.properties['track-length'];
+  if (FOOT_PROFILES.has(profile) && len > 2.2 * crow + 1500) {
+    try {
+      const res2 = await fetchRetry(url.replace(`profile=${profile}`, 'profile=shortest'), { signal }, 2);
+      const f2 = (await res2.json()).features[0];
+      if (+f2.properties['track-length'] < 0.6 * len) {
+        f = f2;
+        note = 'Ruta directa por un sendero exigente (el camino fácil daba un gran rodeo). Revisa la dificultad SAC.';
+      }
+    } catch (e) {
+      if (signal?.aborted) throw e;
+    }
+  }
   const coords = f.geometry.coordinates; // [lon, lat, ele]
   const msgs = (f.properties.messages || []).slice(1);
   const points = [];
@@ -146,7 +164,7 @@ export async function routeSegment(a, b, { profile, alt = 0, mode = 'route', sig
   }
   // La clase de cada punto describe el tramo que lleva HASTA él; el primero toma la del siguiente
   if (points.length > 1) Object.assign(points[0], { waytype: points[1].waytype, surface: points[1].surface, sac: points[1].sac });
-  const seg = { points, time: +f.properties['total-time'] || null, free: false };
+  const seg = { points, time: +f.properties['total-time'] || null, free: false, note };
   cache.set(key, seg);
   if (cache.size > 500) cache.delete(cache.keys().next().value);
   return seg;

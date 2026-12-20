@@ -7,6 +7,7 @@ import * as store from './storage.js';
 import { searchPlaces, reverseName, routeWeather, poisAlongRoute } from './services.js';
 import { downloadTiles, cacheInfo, clearTiles } from './offline.js';
 import { Recorder } from './recorder.js';
+import { CATALOG, REGIONS, catalogWaypoints } from './catalog.js';
 import {
   toast, loading, formatDist, formatDuration, formatElev, debounce, escapeHtml, downloadFile, slugify, projectOnSegment, haversine,
 } from './utils.js';
@@ -68,7 +69,7 @@ for (const [k, o] of Object.entries(OVERLAYS)) {
   overlayLayers[k] = L.tileLayer(o.url, { maxZoom: 19, maxNativeZoom: 17, attribution: o.attribution, opacity: o.opacity, crossOrigin: true });
 }
 let currentBase = BASES[prefs.base] ? prefs.base : 'topo';
-if (prefs.dim ?? true) document.body.classList.add('dim-map');
+if (prefs.dim) document.body.classList.add('dim-map');
 baseLayers[currentBase].addTo(map);
 for (const k of prefs.overlays || ['trails']) overlayLayers[k]?.addTo(map);
 
@@ -411,7 +412,9 @@ async function recalc() {
     await Promise.all([worker(), worker()]);
     if (ctrl.signal.aborted) return;
     const errs = results.filter((r) => r.error);
+    const notes = results.filter((r) => r.note);
     if (errs.length) toast(errs[0].error, 5000);
+    else if (notes.length) toast(notes[0].note, 6000);
     state.segments = results;
     state.track = buildTrack(results);
     recomputeStats();
@@ -447,7 +450,7 @@ const selLayer = L.layerGroup().addTo(map);
 const hoverMarker = L.marker([0, 0], { icon: L.divIcon({ className: '', html: '<div class="hover-dot"></div>', iconSize: [14, 14], iconAnchor: [7, 7] }), interactive: false, zIndexOffset: 2000 });
 
 const colorFns = {
-  plain: () => '#ff2e88',
+  plain: () => '#1b4d34',
   waytype: (p) => WAYTYPES[p.waytype]?.color || '#999',
   surface: (p) => SURFACES[p.surface]?.color || '#999',
   sac: (p) => SAC[p.sac]?.color || '#ced4da',
@@ -469,10 +472,10 @@ function renderRoute(full = true) {
 
   const latlngs = pts.map((p) => [p.lat, p.lon]);
   // Halo blanco y línea de captura de eventos (más ancha, invisible)
-  L.polyline(latlngs, { color: '#0a0d12', weight: 10, opacity: 0.75, interactive: false }).addTo(routeLayer);
+  L.polyline(latlngs, { color: state.colorBy === 'plain' ? '#ffffff' : '#0e1a14', weight: 9, opacity: 0.9, interactive: false }).addTo(routeLayer);
 
   if (state.colorBy === 'plain') {
-    L.polyline(latlngs, { color: '#ff2e88', weight: 5, opacity: 1, interactive: false }).addTo(routeLayer);
+    L.polyline(latlngs, { color: '#1b4d34', weight: 5, opacity: 1, interactive: false }).addTo(routeLayer);
     // tramos libres en discontinuo
     runs(pts, (p) => (p.waytype === 'free' ? 'free' : 'x')).filter((r) => r.key === 'free')
       .forEach((r) => L.polyline(r.ll, { color: '#fff', weight: 3, dashArray: '6 8', interactive: false }).addTo(routeLayer));
@@ -503,7 +506,7 @@ function renderRoute(full = true) {
       if (!a || !b) return;
       for (const [w, p] of [[a, f], [b, l]]) {
         if (haversine([w.lat, w.lng], [p.lat, p.lon]) > 8) {
-          L.polyline([[w.lat, w.lng], [p.lat, p.lon]], { color: '#e8edf2', weight: 2, dashArray: '3 6', opacity: 0.9, interactive: false }).addTo(routeLayer);
+          L.polyline([[w.lat, w.lng], [p.lat, p.lon]], { color: '#1b4d34', weight: 2, dashArray: '3 6', opacity: 0.9, interactive: false }).addTo(routeLayer);
         }
       }
     });
@@ -651,7 +654,7 @@ $('#route-summary').addEventListener('mouseover', (e) => {
   profile.setHighlight({ key: li.dataset.key, value: li.dataset.val, color });
   selLayer.clearLayers();
   runs(state.track, (p) => (p[li.dataset.key] === li.dataset.val ? 'y' : 'n')).filter((r) => r.key === 'y')
-    .forEach((r) => L.polyline(r.ll, { color: '#3df2ff', weight: 12, opacity: 0.55, interactive: false }).addTo(selLayer));
+    .forEach((r) => L.polyline(r.ll, { color: '#ffffff', weight: 12, opacity: 0.6, interactive: false }).addTo(selLayer));
 });
 $('#route-summary').addEventListener('mouseout', (e) => {
   if (!e.target.closest('.legend li')) return;
@@ -682,7 +685,7 @@ const profile = new ElevationProfile($('#profile-canvas'), $('#profile-info'), {
     selLayer.clearLayers();
     if (!sel) return;
     const ll = state.track.slice(sel.a, sel.b + 1).map((p) => [p.lat, p.lon]);
-    const pl = L.polyline(ll, { color: '#3df2ff', weight: 11, opacity: 0.5, interactive: false }).addTo(selLayer);
+    const pl = L.polyline(ll, { color: '#3d8560', weight: 11, opacity: 0.45, interactive: false }).addTo(selLayer);
     map.fitBounds(pl.getBounds(), { padding: [60, 60], maxZoom: 16 });
   },
 });
@@ -749,7 +752,7 @@ $('#search-results').addEventListener('click', (e) => {
 // Posición del usuario
 // ======================================================================
 const meMarker = L.marker([0, 0], { icon: L.divIcon({ className: '', html: '<div class="me-dot"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }), interactive: false, zIndexOffset: 3000 });
-const meAcc = L.circle([0, 0], { radius: 1, color: '#3df2ff', weight: 1, fillOpacity: 0.08, interactive: false });
+const meAcc = L.circle([0, 0], { radius: 1, color: '#3d8560', weight: 1, fillOpacity: 0.1, interactive: false });
 let lastFix = null, locating = false;
 
 const recorder = new Recorder({
@@ -858,7 +861,7 @@ map.on('dragstart', () => {
 // ======================================================================
 // Grabación
 // ======================================================================
-const recLayer = L.polyline([], { color: '#3df2ff', weight: 5, opacity: 0.95, interactive: false }).addTo(map);
+const recLayer = L.polyline([], { color: '#3d8560', weight: 5, opacity: 0.95, interactive: false }).addTo(map);
 
 function renderRecording(s) {
   $('#rec-dist').textContent = formatDist(s.dist);
@@ -1194,6 +1197,47 @@ $('#btn-pois').onclick = async () => {
     ul.innerHTML = '<li>No se pudieron cargar los puntos de interés (servidor ocupado). Inténtalo de nuevo.</li>';
   }
 };
+
+// ======================================================================
+// Explorar: catálogo de rutas clásicas
+// ======================================================================
+let region = 'Todas';
+function renderCatalog() {
+  $('#region-chips').innerHTML = ['Todas', ...REGIONS].map((r) => `<button class="chip ${r === region ? 'active' : ''}" data-region="${r}">${r}</button>`).join('');
+  const list = CATALOG.filter((r) => region === 'Todas' || r.region === region);
+  $('#catalog-list').innerHTML = list.map((r) => `
+    <li data-id="${r.id}">
+      <div class="t">${escapeHtml(r.name)}</div>
+      <div class="a">${escapeHtml(r.area)}</div>
+      <p class="d">${escapeHtml(r.summary)}</p>
+      <div class="m"><div>${String(r.km).replace('.', ',')} km</div><div>+${r.up.toLocaleString('es-ES')} m</div><div><span>${r.level}</span></div><div><span>${r.outback ? 'Ida y vuelta' : 'Solo ida'}</span></div></div>
+    </li>`).join('');
+}
+$('#region-chips').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-region]');
+  if (!b) return;
+  region = b.dataset.region;
+  renderCatalog();
+});
+$('#catalog-list').addEventListener('click', (e) => {
+  const li = e.target.closest('li[data-id]');
+  if (li) openCatalog(li.dataset.id);
+});
+function openCatalog(id) {
+  const r = CATALOG.find((x) => x.id === id);
+  if (!r) return;
+  if (state.waypoints.length && state.mode === 'plan' && !state.savedId && !confirm('¿Sustituir la ruta actual?')) return;
+  history = []; future = [];
+  Object.assign(state, { mode: 'plan', sport: 'hike', alt: 0, savedId: null, name: r.name, segments: [], track: [] });
+  state.waypoints = catalogWaypoints(r);
+  state.segModes = state.waypoints.slice(1).map(() => 'route');
+  $('#route-name').value = r.name;
+  renderSports();
+  map.fitBounds(L.latLngBounds(state.waypoints.map((w) => [w.lat, w.lng])), { padding: [80, 80], maxZoom: 14 });
+  refreshAll();
+  switchTab('plan');
+}
+renderCatalog();
 
 // ======================================================================
 // Pestañas, panel, atajos

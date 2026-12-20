@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Senderismapp · Planificador de rutas</title>
   <meta name="description" content="Planifica, sigue y graba rutas de senderismo con enrutado por senderos, perfil de elevación y mapas topográficos.">
-  <meta name="theme-color" content="#07090d">
+  <meta name="theme-color" content="#0e1a14">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -59,6 +59,7 @@
     <aside id="panel" class="glass">
       <nav class="tabs" role="tablist">
         <button class="tab active" data-tab="plan">Planificar</button>
+        <button class="tab" data-tab="explore">Explorar</button>
         <button class="tab" data-tab="routes">Mis rutas</button>
         <button class="tab" data-tab="record">Grabar</button>
       </nav>
@@ -177,6 +178,14 @@
           <button class="chip" data-alt="2">3</button>
           <button class="chip" data-alt="3">4</button>
         </div>
+      </section>
+
+      <!-- EXPLORAR -->
+      <section class="tab-page" id="tab-explore">
+        <h4>Rutas clásicas de Cataluña</h4>
+        <div class="colorby-row" id="region-chips"></div>
+        <ul id="catalog-list" class="catalog-list"></ul>
+        <p class="small muted">Selección propia de rutas clásicas. El trazado se calcula por los senderos de OpenStreetMap al abrirla; comprueba siempre el estado del camino y la meteo antes de salir.</p>
       </section>
 
       <!-- MIS RUTAS -->

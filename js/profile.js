@@ -4,11 +4,11 @@ import { ascentDescent, indexAtDist } from './track.js';
 
 export function gradeColor(g) {
   const a = Math.abs(g);
-  if (a < 0.03) return '#3df2ff';
-  if (a < 0.08) return '#c6ff3d';
-  if (a < 0.14) return '#ffc43d';
-  if (a < 0.22) return '#ff5c6c';
-  return '#ff2e88';
+  if (a < 0.03) return '#2f5a43';
+  if (a < 0.08) return '#3d8560';
+  if (a < 0.14) return '#6fa584';
+  if (a < 0.22) return '#a7c9b2';
+  return '#e4ebe6';
 }
 
 export class ElevationProfile {
@@ -110,9 +110,9 @@ export class ElevationProfile {
     const Y = (e) => t + h - ((e - yMin) / (yMax - yMin)) * h;
 
     // Rejilla
-    ctx.font = '10px ui-monospace, "SF Mono", Menlo, monospace';
-    ctx.fillStyle = '#5b6472';
-    ctx.strokeStyle = 'rgba(255,255,255,.06)';
+    ctx.font = '10px Inter, system-ui, sans-serif';
+    ctx.fillStyle = '#5f7366';
+    ctx.strokeStyle = 'rgba(255,255,255,.05)';
     ctx.lineWidth = 1;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
@@ -144,9 +144,9 @@ export class ElevationProfile {
       }
       const grd = ctx.createLinearGradient(0, t, 0, t + h);
       grd.addColorStop(0, col);
-      grd.addColorStop(1, col + '10');
+      grd.addColorStop(1, col + '40');
       ctx.fillStyle = this.highlight && col === 'rgba(255,255,255,.06)' ? col : grd;
-      ctx.globalAlpha = 0.55;
+      ctx.globalAlpha = 0.9;
       ctx.beginPath();
       ctx.moveTo(X(pts[i0].dist), t + h);
       for (let k = i0; k <= i1; k++) ctx.lineTo(X(pts[k].dist), Y(pts[k].eleS));
@@ -156,10 +156,8 @@ export class ElevationProfile {
       i0 = i1;
     }
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = '#e8edf2';
-    ctx.lineWidth = 1.6;
-    ctx.shadowColor = 'rgba(198,255,61,.6)';
-    ctx.shadowBlur = 8;
+    ctx.strokeStyle = '#e4ebe6';
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
     pts.forEach((p, k) => (k ? ctx.lineTo(X(p.dist), Y(p.eleS)) : ctx.moveTo(X(p.dist), Y(p.eleS))));
     ctx.stroke();
@@ -168,9 +166,9 @@ export class ElevationProfile {
     // Selección
     if (this.sel) {
       const xa = X(pts[this.sel.a].dist), xb = X(pts[this.sel.b].dist);
-      ctx.fillStyle = 'rgba(61,242,255,.12)';
+      ctx.fillStyle = 'rgba(61,133,96,.22)';
       ctx.fillRect(xa, t, xb - xa, h);
-      ctx.strokeStyle = '#3df2ff';
+      ctx.strokeStyle = '#3d8560';
       ctx.strokeRect(xa + 0.5, t + 0.5, xb - xa, h);
     }
 
@@ -180,11 +178,11 @@ export class ElevationProfile {
     if (hi != null && pts[hi]) {
       const p = pts[hi];
       const x = X(p.dist), y = Y(p.eleS);
-      ctx.strokeStyle = 'rgba(61,242,255,.7)';
+      ctx.strokeStyle = 'rgba(228,235,230,.5)';
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x, t); ctx.lineTo(x, t + h); ctx.stroke();
-      ctx.fillStyle = '#0a0d12';
-      ctx.strokeStyle = '#3df2ff';
+      ctx.fillStyle = '#e4ebe6';
+      ctx.strokeStyle = '#0e1a14';
       ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       const j = indexAtDist(pts, Math.min(total, p.dist + 50));

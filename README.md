@@ -5,11 +5,16 @@ Web app (PWA, se instala en el móvil) para **planificar, seguir y grabar rutas 
 ## Funciones
 
 **Planificador**
+- Si el camino fácil da un rodeo desproporcionado (típico al subir a una cima por un sendero alpino), la app usa el sendero directo y lo avisa.
 - Toca el mapa para poner inicio, destino y puntos intermedios. La ruta se **ajusta sola a senderos y caminos reales** de OpenStreetMap con [BRouter](https://brouter.de).
 - Arrastra los marcadores, haz clic en la línea para insertar un punto o arrástrala para desviarla. Los puntos se pueden reordenar en la lista.
 - Cada tramo puede ir **por caminos** o en **tramo libre** (línea recta, campo a través).
 - Perfiles de enrutado: Senderismo (montaña), Paseo, Más corta, BTT, Gravel y Cicloturismo.
 - **Hasta 4 rutas alternativas**, ruta **circular**, **ida y vuelta**, invertir, deshacer y rehacer (Ctrl+Z / Ctrl+Y).
+
+**Explorar: rutas clásicas de Cataluña**
+- 15 rutas emblemáticas (Pica d'Estats, Pedraforca, Montserrat, Puigmal, Núria, Montseny, La Mola, Mont-rebei, Camí de Ronda, Aigüestortes, Montsant, Els Ports, Sant Pere de Rodes, Taga…) filtrables por zona.
+- Textos propios y puntos de OpenStreetMap. El trazado se calcula por los senderos al abrir la ruta.
 
 **Análisis de la ruta**
 - Distancia, duración estimada según la forma física (Tobler + norma DIN 33466), desnivel positivo y negativo, altitud máxima y mínima.
@@ -45,7 +50,7 @@ Para usar el GPS en el móvil hace falta **HTTPS**. Se puede publicar tal cual e
 
 | Fichero | Contenido |
 |---|---|
-| `index.html`, `css/app.css` | Interfaz (tema oscuro “glass/neon”, adaptada a móvil) |
+| `index.html`, `css/app.css` | Interfaz minimalista en verde oscuro, adaptada a móvil |
 | `js/app.js` | Lógica principal: mapa, edición, panel, navegación |
 | `js/router.js` | Enrutado BRouter y clasificación de vías, superficies y SAC |
 | `js/track.js` | Distancias, desnivel con histéresis, tiempos, dificultad |
@@ -54,6 +59,7 @@ Para usar el GPS en el móvil hace falta **HTTPS**. Se puede publicar tal cual e
 | `js/recorder.js` | GPS, grabación y wake lock |
 | `js/offline.js`, `sw.js` | Mapas sin conexión y service worker |
 | `js/gpx.js`, `js/storage.js` | GPX y almacenamiento local |
+| `js/catalog.js` | Catálogo de rutas clásicas de Cataluña |
 
 ## Servicios usados
 
