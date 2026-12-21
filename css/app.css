@@ -5,8 +5,8 @@
   --line: #223829;
   --line-2: #2d4835;
   --fg: #e4ebe6;
-  --muted: #8a9d90;
-  --dim: #5f7366;
+  --muted: #9fb1a5;
+  --dim: #81958a;
   --accent: #2f6b4a;      /* verde bosque: acción principal */
   --accent-2: #3d8560;    /* hover */
   --accent-soft: rgba(61, 133, 96, .16);
@@ -360,33 +360,6 @@ body.panel-hidden #profile { left: var(--gap); }
 .spinner { width: 14px; height: 14px; border: 2px solid var(--line-2); border-top-color: var(--accent-2); border-radius: 50%; animation: spin .7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* ---------- Móvil ---------- */
-@media (max-width: 760px) {
-  :root { --gap: 8px; --top-h: 52px; --sheet-h: 56vh; }
-  .brand span { display: none; }
-  #panel {
-    top: auto; left: 0; right: 0; bottom: 0; width: 100%; height: var(--sheet-h);
-    border-radius: 22px 22px 0 0; padding-bottom: env(safe-area-inset-bottom); border-bottom: 0;
-  }
-  #panel { transition: transform .35s cubic-bezier(.2, .8, .2, 1), height .3s cubic-bezier(.2, .8, .2, 1); }
-  body.sheet-dragging #panel, body.sheet-dragging #profile, body.sheet-dragging #toast { transition: none !important; }
-  .sheet-grip { display: flex; justify-content: center; align-items: center; height: 26px; margin-bottom: -8px; flex: none; cursor: grab; touch-action: none; }
-  .sheet-grip span { width: 44px; height: 5px; border-radius: 3px; background: var(--line-2); transition: background .2s, width .2s; }
-  body.sheet-dragging .sheet-grip span { background: var(--accent-2); width: 56px; }
-  #panel .tabs { touch-action: none; }
-  body.sheet-peek .tab-page { overflow: hidden; }
-  body.sheet-peek .panel-foot { display: none; }
-  body.panel-hidden #panel { transform: translateY(100%); opacity: 1; }
-  #profile { left: var(--gap) !important; right: var(--gap); bottom: calc(var(--sheet-h) + var(--gap)); height: 124px; }
-  #profile .label { display: none; }
-  body.panel-hidden #profile { bottom: var(--gap); }
-  .leaflet-top.leaflet-right { display: none; }
-  #toast { bottom: calc(var(--sheet-h) + 20px); }
-  .sport-grid { grid-template-columns: repeat(3, 1fr); }
-  #nav-hud { padding: 10px; }
-  .nav-row .v { font-size: 17px; }
-}
-
 /* ---------- Tipo de recorrido ---------- */
 .shape { display: flex; align-items: center; gap: 10px; margin: 4px 0 2px; }
 .shape-badge {
@@ -513,10 +486,6 @@ body:not(.panel-hidden) #explore-bar { left: calc(50% + (var(--panel-w) + var(--
 .route-source b { color: var(--fg); font-weight: 600; }
 .leaflet-tooltip.osm-tip { background: var(--surface); color: var(--fg); border: 1px solid var(--line-2); box-shadow: var(--shadow); font-size: 12px; }
 .leaflet-tooltip.osm-tip::before { display: none; }
-@media (max-width: 760px) {
-  #explore-bar { left: 50% !important; top: auto; bottom: calc(var(--gap) + 4px); font-size: 12px; }
-  body:not(.panel-hidden) #explore-bar { display: none; }
-}
 
 /* ---------- Actualización automática ---------- */
 #update-bar {
@@ -583,9 +552,8 @@ body:not(.panel-hidden) #explore-bar { left: calc(50% + (var(--panel-w) + var(--
 /* ---------- Navegación ---------- */
 #btn-nav-voice.active { border-color: var(--accent-2); color: var(--fg); background: rgba(61, 133, 96, .18); }
 #btn-rec-home { width: 100%; justify-content: center; margin-top: 4px; }
-@media (max-width: 760px) {
-  #update-bar { top: calc(var(--top-h) + 14px + env(safe-area-inset-top)); }
-  .ms-grid b { font-size: 16px; }
-  #nav-hud .nav-row .btn { padding-left: 9px; padding-right: 9px; }
-}
 #nav-hud .nav-row:last-child { flex-wrap: wrap; }
+
+/* Elementos que solo se usan en el móvil (ver mobile.css) */
+#sheet-head, .segs, .tab svg, #fab-undo, .m-only { display: none; }
+#more-filters > summary { display: none; }

@@ -8,6 +8,7 @@ const APP_FILES = [
   './',
   'index.html',
   'css/app.css',
+  'css/mobile.css',
   'js/app.js',
   'js/utils.js',
   'js/router.js',

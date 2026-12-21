@@ -59,7 +59,11 @@ Web app (PWA, se instala en el móvil) para **planificar, seguir y grabar rutas 
 - **Mis estadísticas**: rutas, kilómetros, desnivel acumulado, rutas grabadas, kilómetros por mes y la ruta más larga.
 
 **Uso en el móvil**
-- Panel inferior **deslizante**: arrástralo por el asa o por las pestañas a tres alturas (mínima, media, pantalla completa). Tocar el asa lo cambia de tamaño; deslizar hacia abajo lo oculta.
+- **Barra de navegación inferior** con las cuatro pestañas y controles del mapa al alcance del pulgar.
+- Panel inferior **deslizante** con tres alturas (plegado, medio, completo). Su cabecera muestra siempre lo esencial de la ruta y la acción principal (Navegar, Buscar aquí, Iniciar grabación…).
+- La ruta se organiza en **Resumen, Puntos, Terreno y Salida**, con el perfil de elevación dentro del panel. El mapa se encuadra en la zona que el panel deja libre.
+- Los puntos se reordenan arrastrándolos con el dedo.
+- Al navegar, la pantalla muestra solo el mapa, los datos arriba y los botones grandes abajo.
 - Botón para **instalar la app** cuando el navegador lo permite, y consejos la primera vez que se abre.
 
 **Actualización automática**
@@ -85,7 +89,7 @@ Para usar el GPS en el móvil hace falta **HTTPS**. Se puede publicar tal cual e
 
 | Fichero | Contenido |
 |---|---|
-| `index.html`, `css/app.css` | Interfaz minimalista en verde oscuro, adaptada a móvil |
+| `index.html`, `css/app.css`, `css/mobile.css` | Interfaz minimalista en verde oscuro, adaptada a móvil |
 | `js/app.js` | Lógica principal: mapa, edición, panel, navegación |
 | `js/router.js` | Enrutado BRouter y clasificación de vías, superficies y SAC |
 | `js/track.js` | Distancias, desnivel con histéresis, tiempos, dificultad |

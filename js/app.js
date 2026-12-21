@@ -265,8 +265,8 @@ function renderWaypointList() {
   ol.innerHTML = state.waypoints.map((w, i) => {
     const cls = i === 0 ? 'start' : i === n - 1 ? 'end' : '';
     const label = i === 0 ? 'A' : i === n - 1 ? 'B' : i;
-    const seg = i < n - 1 ? `<button class="seg-mode ${state.segModes[i] === 'free' ? 'free' : ''}" data-seg="${i}" title="Modo del tramo hasta el siguiente punto">${state.segModes[i] === 'free' ? '✎ libre' : '🥾 caminos'}</button>` : '';
-    return `<li draggable="true" data-i="${i}"><span class="handle">⋮⋮</span><span class="num ${cls}">${label}</span>
+    const seg = i < n - 1 ? `<button class="seg-mode ${state.segModes[i] === 'free' ? 'free' : ''}" data-seg="${i}" title="Modo del tramo hasta el siguiente punto">${state.segModes[i] === 'free' ? 'Recta' : 'Senderos'}</button>` : '';
+    return `<li draggable="${!isMobile()}" data-i="${i}"><span class="handle">⋮⋮</span><span class="num ${cls}">${label}</span>
       <span class="name" data-zoom="${i}" title="${escapeHtml(w.name || '')}">${escapeHtml(w.name || `${w.lat.toFixed(4)}, ${w.lng.toFixed(4)}`)}</span>
       ${seg}<button class="del" data-del="${i}" title="Eliminar">✕</button></li>`;
   }).join('');
@@ -278,7 +278,7 @@ $('#waypoint-list').addEventListener('click', (e) => {
   else if (t.dataset.seg != null) toggleSegMode(+t.dataset.seg);
   else if (t.dataset.zoom != null) {
     const w = state.waypoints[+t.dataset.zoom];
-    map.setView([w.lat, w.lng], Math.max(map.getZoom(), 15));
+    focusOn([w.lat, w.lng], Math.max(map.getZoom(), 15));
   }
 });
 
@@ -296,16 +296,17 @@ $('#waypoint-list').addEventListener('drop', (e) => {
   e.preventDefault();
   const li = e.target.closest('li[data-i]');
   if (!li || dragFrom == null) return;
-  const to = +li.dataset.i;
-  if (to !== dragFrom) {
-    pushHistory();
-    const [w] = state.waypoints.splice(dragFrom, 1);
-    state.waypoints.splice(to, 0, w);
-    state.segModes = state.waypoints.slice(1).map(() => 'route');
-    refreshAll();
-  }
+  const from = dragFrom, to = +li.dataset.i;
   dragFrom = null;
+  if (to !== from) moveWaypoint(from, to);
 });
+function moveWaypoint(from, to) {
+  pushHistory();
+  const [w] = state.waypoints.splice(from, 1);
+  state.waypoints.splice(to, 0, w);
+  state.segModes = state.waypoints.slice(1).map(() => 'route');
+  refreshAll();
+}
 $('#waypoint-list').addEventListener('dragend', () => { dragFrom = null; renderWaypointList(); });
 
 // ======================================================================
@@ -388,9 +389,11 @@ $('#btn-outback').onclick = () => {
 };
 
 map.on('click', (e) => {
+  if (!$('#layers-menu').hidden) return; // el toque solo cierra el menú de capas
   if (pendingPlace) return placePendingPhoto(e.latlng);
   if (exploring) return showNear(e.latlng);
   if (nav.active) return;
+  if (isMobile()) setSheet('peek'); // dejar el mapa a la vista mientras se añaden puntos
   addWaypoint(e.latlng);
 });
 
@@ -453,6 +456,7 @@ function refreshAll() {
   updateUndo();
   recalc();
   writeHash();
+  renderHead();
 }
 
 // ======================================================================
@@ -480,6 +484,8 @@ function renderRoute(full = true) {
     $('#alt-box').hidden = !(has && state.mode === 'plan' && state.segModes.some((m) => m !== 'free'));
     $('#profile').hidden = !has;
     profile.setData(has ? pts : []);
+    onRouteChange(has);
+    if (!has) renderHead();
   }
   if (!has) return;
 
@@ -623,7 +629,7 @@ map.on('zoomend', () => { if (state.track.length > 1) renderRoute(false); });
 // ======================================================================
 function renderSummary() {
   const s = state.stats;
-  if (!s) return;
+  if (!s) return renderHead();
   $('#st-dist').textContent = formatDist(s.distance);
   $('#st-time').textContent = formatDuration(s.time);
   $('#st-up').textContent = formatElev(s.up);
@@ -636,6 +642,7 @@ function renderSummary() {
   renderAccessNote();
   renderPhotos();
   setTimeout(renderDaylight, 0);
+  renderHead();
   const d = s.difficulty;
   $('#difficulty').className = `difficulty ${d.level}`;
   $('#difficulty').innerHTML = `<b>${d.label}</b><span>${d.text}</span>`;
@@ -745,7 +752,7 @@ function pickSearch(i) {
   $('#search-results').hidden = true;
   $('#search-input').blur();
   if (r.bbox) map.fitBounds([[r.bbox[0], r.bbox[2]], [r.bbox[1], r.bbox[3]]], { maxZoom: 15 });
-  else map.setView([r.lat, r.lng], 15);
+  else focusOn([r.lat, r.lng], 15);
   const m = L.marker([r.lat, r.lng]).addTo(map);
   const div = document.createElement('div');
   div.innerHTML = `<b>${escapeHtml(r.name)}</b><div class="toolbar" style="margin:8px 0 0"><button class="btn primary">Añadir a la ruta</button></div>`;
@@ -785,7 +792,7 @@ const recorder = new Recorder({
     meMarker.setLatLng([fix.lat, fix.lon]);
     meAcc.setLatLng([fix.lat, fix.lon]).setRadius(fix.accuracy || 1);
     if (!map.hasLayer(meMarker)) { meMarker.addTo(map); meAcc.addTo(map); }
-    if (locating) { map.setView([fix.lat, fix.lon], Math.max(map.getZoom(), 15)); locating = false; }
+    if (locating) { focusOn([fix.lat, fix.lon], Math.max(map.getZoom(), 15)); locating = false; }
     if (nav.active) navUpdate(fix);
     $('#rec-alt').textContent = formatElev(fix.ele);
     $('#rec-acc').textContent = fix.accuracy ? `±${Math.round(fix.accuracy)} m` : '–';
@@ -796,7 +803,7 @@ const recorder = new Recorder({
 
 $('#btn-locate').onclick = () => {
   locating = true;
-  if (lastFix) map.setView([lastFix.lat, lastFix.lon], Math.max(map.getZoom(), 15));
+  if (lastFix) focusOn([lastFix.lat, lastFix.lon], Math.max(map.getZoom(), 15));
   if (recorder.watchId == null) {
     recorder.watch();
     $('#btn-locate').classList.add('active');
@@ -817,7 +824,8 @@ function startNav() {
   nav.offAlerted = false;
   $('#nav-hud').hidden = false;
   $('#map').classList.add('nav-mode');
-  document.body.classList.add('panel-hidden');
+  document.body.classList.add('navigating', 'panel-hidden');
+  if (isMobile()) { setSheet('peek'); placeLayout(); }
   setTimeout(() => { map.invalidateSize(); profile.draw(); }, 300);
   recorder.watch();
   recorder.lockScreen();
@@ -829,6 +837,8 @@ function stopNav() {
   nav.active = false;
   $('#nav-hud').hidden = true;
   $('#map').classList.remove('nav-mode');
+  document.body.classList.toggle('navigating', false);
+  if (isMobile()) placeLayout();
   recorder.unwatch();
   if (recorder.state !== 'recording') recorder.releaseLock();
 }
@@ -900,6 +910,7 @@ function renderRecording(s) {
   $('#btn-nav-rec span').textContent = s.state === 'recording' ? 'Pausar' : 'Grabar';
   $('#rec-status').textContent = { idle: '', recording: '● Grabando…', paused: 'En pausa' }[s.state];
   recLayer.setLatLngs(s.points.map((p) => [p.lat, p.lon]));
+  renderHead();
 }
 
 $('#btn-rec-start').onclick = () => {
@@ -1248,7 +1259,7 @@ $('#poi-chips').addEventListener('click', (e) => {
 $('#poi-list').addEventListener('click', (e) => {
   const li = e.target.closest('li[data-id]');
   const p = li && pois.find((x) => String(x.id) === li.dataset.id);
-  if (p) map.setView([p.lat, p.lon], Math.max(map.getZoom(), 15));
+  if (p) focusOn([p.lat, p.lon], Math.max(map.getZoom(), 15));
 });
 
 // ======================================================================
@@ -1514,7 +1525,7 @@ const closeLightbox = () => { $('#lightbox').hidden = true; };
 $('#lb-close').onclick = closeLightbox;
 $('#lb-prev').onclick = () => openLightbox((lbIndex - 1 + photoList.length) % photoList.length);
 $('#lb-next').onclick = () => openLightbox((lbIndex + 1) % photoList.length);
-$('#lb-map').onclick = () => { const p = photoList[lbIndex]; closeLightbox(); map.setView([p.lat, p.lon], Math.max(map.getZoom(), 16)); };
+$('#lb-map').onclick = () => { const p = photoList[lbIndex]; closeLightbox(); focusOn([p.lat, p.lon], Math.max(map.getZoom(), 16)); };
 $('#lb-move').onclick = () => {
   pendingPlace = { ...photoList[lbIndex] };
   closeLightbox();
@@ -1551,6 +1562,10 @@ function renderCatalog() {
   $('#level-chips').innerHTML = LEVELS.map((l) => chip('level', l, l, flt.levels.has(l))).join('');
   $('#day-chips').innerHTML = [0, 1, 2, 3, 4, 5, 6].map((i) => chip('day', i, fmtDay(i), flt.day === i)).join('');
   $('#good-weather').checked = flt.good;
+
+  const active = flt.features.size + flt.levels.size + (flt.shape ? 1 : 0) + (flt.good ? 1 : 0);
+  $('#filter-count').hidden = !active;
+  $('#filter-count').textContent = active;
 
   const items = CATALOG.map((r, i) => ({ r, w: forecast?.[i]?.[flt.day], shape: catalogShape(r) }));
   const list = items.filter(({ r, w, shape }) =>
@@ -1857,40 +1872,135 @@ $('#btn-osm-area-map').onclick = osmInView;
 // ======================================================================
 // Pestañas, panel, atajos
 // ======================================================================
-function switchTab(name) {
+function switchTab(name, open = true) {
   $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
   $$('.tab-page').forEach((p) => p.classList.toggle('active', p.id === `tab-${name}`));
   if (name === 'routes') renderSaved();
   if (name === 'explore') { loadForecast(); enterExplore(); } else exitExplore();
-  if (document.body.classList.contains('panel-hidden')) togglePanel();
+  renderHead();
+  if (open && document.body.classList.contains('panel-hidden')) togglePanel();
 }
-$$('.tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+$$('.tab').forEach((t) => t.addEventListener('click', () => {
+  // En el móvil, tocar la pestaña activa pliega o despliega el panel
+  if (isMobile() && t.classList.contains('active')) return togglePanel();
+  switchTab(t.dataset.tab);
+}));
 function togglePanel() {
   const hide = !document.body.classList.contains('panel-hidden');
+  if (isMobile()) return setSheet(hide ? 'peek' : 'mid');
   document.body.classList.toggle('panel-hidden', hide);
-  if (!hide && isMobile() && sheet.snap === 'peek') setSheet('mid');
   setTimeout(() => { map.invalidateSize(); profile.draw(); }, 280);
 }
 $('#btn-panel').onclick = togglePanel;
 
-// ---------- Panel inferior deslizante (móvil) ----------
+// ---------- Móvil: cabecera del panel, secciones de la ruta y panel deslizante ----------
 function isMobile() { return window.innerWidth <= 760; }
-const sheet = { snap: 'mid' };
-function sheetHeights() {
-  const vh = window.innerHeight;
-  const top = document.querySelector('.topbar, #topbar, header')?.getBoundingClientRect().bottom || 60;
-  return { peek: 118, mid: Math.round(vh * 0.56), full: Math.round(vh - top - 8) };
+
+/** Cabecera del panel: lo esencial y la acción principal de cada pestaña, visible también con el panel plegado. */
+function renderHead() {
+  const tab = $('.tab.active')?.dataset.tab || 'plan';
+  const rec = recorder.summary();
+  const s = state.stats;
+  const n = state.waypoints.length;
+  let title, sub, act, icon;
+  if (tab === 'explore') {
+    [title, sub, act, icon] = ['Explorar', 'Toca un punto del mapa', 'Buscar aquí', 'search'];
+  } else if (tab === 'routes') {
+    const c = store.listRoutes().length;
+    [title, sub, act, icon] = ['Mis rutas', c ? `${c} ${c === 1 ? 'guardada' : 'guardadas'}` : 'Aún no hay ninguna', 'Importar', 'upload'];
+  } else if (tab === 'record') {
+    if (rec.state === 'idle') [title, sub, act, icon] = ['Grabar salida', 'Registra tu recorrido con el GPS', 'Iniciar', 'rec'];
+    else {
+      title = `${formatDist(rec.dist)} · ${formatDuration(rec.duration / 1000, true)}`;
+      sub = `${rec.state === 'recording' ? 'Grabando' : 'En pausa'} · +${formatElev(rec.up)}`;
+      [act, icon] = rec.state === 'recording' ? ['Pausar', 'pause'] : ['Continuar', 'rec'];
+    }
+  } else if (s && state.track.length > 1) {
+    title = `${formatDist(s.distance)} · ${formatDuration(s.time)}`;
+    sub = [`+${formatElev(s.up)}`, s.difficulty.label, state.shape && SHAPES[state.shape].label.replace(/ \(.*/, '')].filter(Boolean).join(' · ');
+    [act, icon] = ['Navegar', 'nav'];
+  } else {
+    [title, sub, act, icon] = ['Nueva ruta', n ? 'Toca el mapa para poner el destino' : 'Toca el mapa para empezar', 'Circular', 'loop'];
+  }
+  $('#sh-title').textContent = title;
+  $('#sh-sub').textContent = sub;
+  $('#sh-act span').textContent = act;
+  $('#sh-act use').setAttribute('href', `#i-${icon}`);
+  $('.tab[data-tab=record]').classList.toggle('recording', rec.state === 'recording');
+  document.body.classList.toggle('has-points', state.mode === 'plan' && n > 0);
+  $('#fab-undo').hidden = $('#btn-undo').disabled;
 }
-function applySheetHeight(h) { document.documentElement.style.setProperty('--sheet-h', `${h}px`); }
+$('#sh-act').onclick = () => {
+  const tab = $('.tab.active').dataset.tab;
+  if (tab === 'explore') $('#btn-osm-area').click();
+  else if (tab === 'routes') $('#gpx-file').click();
+  else if (tab === 'record') $(recorder.state === 'recording' ? '#btn-rec-pause' : '#btn-rec-start').click();
+  else if (state.track.length > 1) $('#btn-navigate').click();
+  else {
+    $('#roundtrip').open = true;
+    setSheet('mid');
+    $('#roundtrip').scrollIntoView({ block: 'center' });
+  }
+};
+$('#fab-undo').onclick = () => $('#btn-undo').click();
+
+/** Secciones de la ruta (Resumen, Puntos, Terreno, Salida); en el ordenador se ve todo seguido. */
+function setPlanView(view) {
+  const page = $('#tab-plan');
+  if (page.dataset.view !== view) page.scrollTop = 0;
+  page.dataset.view = view;
+  $$('#plan-segs button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  profile.draw();
+}
+$('#plan-segs').addEventListener('click', (e) => { if (e.target.dataset.view) setPlanView(e.target.dataset.view); });
+function onRouteChange(has) {
+  const had = document.body.classList.contains('has-route');
+  document.body.classList.toggle('has-route', has);
+  if (has !== had) setPlanView(has ? 'resumen' : 'puntos');
+}
+
+/** Coloca cada pieza donde toca según el ancho: barra inferior, perfil dentro del panel y pie en «Mis rutas». */
+function placeLayout() {
+  const m = isMobile();
+  const panel = $('#panel');
+  if (m) $('#app').append($('.tabs')); else $('#sheet-head').after($('.tabs'));
+  (m ? $('#tab-routes') : panel).append($('.panel-foot'));
+  if (m && !nav.active) $('#route-summary').prepend($('#profile')); else $('#nav-hud').before($('#profile'));
+  $('#more-filters').open = !m;
+  profile.draw();
+}
+
+const sheet = { snap: 'peek' };
+function sheetHeights() {
+  const free = window.innerHeight - $('.tabs').offsetHeight;
+  return { peek: 84, mid: Math.round(free * 0.52), full: Math.round(free - $('#topbar').getBoundingClientRect().bottom - 10) };
+}
+const applySheetHeight = (h) => document.documentElement.style.setProperty('--sheet-h', `${h}px`);
 function setSheet(snap) {
   sheet.snap = snap;
+  if (!isMobile()) return;
   applySheetHeight(sheetHeights()[snap]);
   document.body.classList.toggle('sheet-peek', snap === 'peek');
-  setTimeout(() => { map.invalidateSize(); profile.draw(); }, 320);
+  document.body.classList.toggle('sheet-full', snap === 'full');
+  document.body.classList.toggle('panel-hidden', snap === 'peek');
+  setTimeout(() => profile.draw(), 320);
 }
+
+// En el móvil el mapa se encuadra en la parte que queda libre entre el buscador y el panel
+const coveredBottom = () => (nav.active ? 280 : $('.tabs').offsetHeight + sheetHeights()[sheet.snap === 'peek' ? 'peek' : 'mid']);
+const fitBoundsBase = map.fitBounds.bind(map);
+map.fitBounds = (b, o = {}) => (isMobile()
+  ? fitBoundsBase(b, { maxZoom: o.maxZoom, paddingTopLeft: [28, 84], paddingBottomRight: [72, coveredBottom() + 24] })
+  : fitBoundsBase(b, o));
+function focusOn(latlng, zoom) {
+  if (!isMobile()) return map.setView(latlng, zoom);
+  const shift = (coveredBottom() - 70) / 2;
+  return map.setView(map.unproject(map.project(latlng, zoom).add([0, shift]), zoom), zoom);
+}
+
 (function initSheet() {
   const panel = $('#panel');
-  const tabs = panel.querySelector('.tabs');
+  const head = $('#sheet-head');
   let drag = null; let justDragged = false;
   const start = (y, page) => {
     if (!isMobile()) return;
@@ -1905,10 +2015,11 @@ function setSheet(snap) {
       if (drag.page && (dy < 0 || drag.page.scrollTop > 0)) { drag = null; return; }
       drag.moved = true;
       document.body.classList.add('sheet-dragging');
+      document.body.classList.toggle('sheet-peek', false);
     }
     if (ev && ev.cancelable) ev.preventDefault();
     const H = sheetHeights();
-    applySheetHeight(Math.max(40, Math.min(H.full, drag.h0 - dy)));
+    applySheetHeight(Math.max(H.peek, Math.min(H.full, drag.h0 - dy)));
     drag.samples.push([performance.now(), y]);
     if (drag.samples.length > 5) drag.samples.shift();
   };
@@ -1923,52 +2034,75 @@ function setSheet(snap) {
     const v = (y1 - y0) / Math.max(1, t1 - t0); // px/ms, positivo = hacia abajo
     const H = sheetHeights();
     const order = ['peek', 'mid', 'full'];
-    const nearest = (x) => order.reduce((a, b) => (Math.abs(H[b] - x) < Math.abs(H[a] - x) ? b : a));
     let target;
-    if (Math.abs(v) > 0.5) {
-      // Gesto rápido: siguiente posición, desde donde se suelta, en la dirección del gesto
-      if (v > 0) target = [...order].reverse().find((k) => H[k] <= h + 20) || 'hide';
-      else target = order.find((k) => H[k] >= h - 20) || 'full';
-    } else if (h < H.peek * 0.7) target = 'hide';
-    else target = nearest(h);
-    if (target === 'hide') {
-      setSheet(sheet.snap === 'peek' ? 'mid' : sheet.snap);
-      document.body.classList.add('panel-hidden');
-    } else setSheet(target);
+    // Gesto rápido: siguiente posición, desde donde se suelta, en la dirección del gesto
+    if (v > 0.5) target = [...order].reverse().find((k) => H[k] <= h + 20) || 'peek';
+    else if (v < -0.5) target = order.find((k) => H[k] >= h - 20) || 'full';
+    else target = order.reduce((a, b) => (Math.abs(H[b] - h) < Math.abs(H[a] - h) ? b : a));
+    setSheet(target);
   };
 
-  // Asa y pestañas: pointer events (ratón y táctil)
-  for (const el of [$('#sheet-grip'), tabs]) {
+  for (const el of [$('#sheet-grip'), head]) {
     el.addEventListener('pointerdown', (e) => { if (e.button === 0) start(e.clientY, null); });
+    el.addEventListener('click', (e) => {
+      if (justDragged) { e.stopPropagation(); e.preventDefault(); return; }
+      if (e.target.closest('#sh-act')) return;
+      setSheet(sheet.snap === 'mid' ? (el === head ? 'peek' : 'full') : 'mid');
+    }, true);
   }
   window.addEventListener('pointermove', (e) => { if (drag && !drag.page) move(e.clientY, e); });
   window.addEventListener('pointerup', () => { if (drag && !drag.page) end(); });
   window.addEventListener('pointercancel', () => { if (drag && !drag.page) end(); });
-  // Tras arrastrar desde una pestaña no se cambia de pestaña
-  tabs.addEventListener('click', (e) => { if (justDragged) { e.stopPropagation(); e.preventDefault(); } }, true);
-  // Tocar el asa alterna tamaños
-  $('#sheet-grip').addEventListener('click', () => {
-    if (justDragged) return;
-    setSheet(sheet.snap === 'mid' ? 'full' : 'mid');
-  });
 
   // Contenido: deslizar hacia abajo estando arriba del todo baja el panel
   $$('.tab-page').forEach((page) => {
-    page.addEventListener('touchstart', (e) => { if (e.touches.length === 1) start(e.touches[0].clientY, page); }, { passive: true });
+    page.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1 && !e.target.closest('.handle, input[type=range]')) start(e.touches[0].clientY, page);
+    }, { passive: true });
     page.addEventListener('touchmove', (e) => { if (drag && drag.page === page) move(e.touches[0].clientY, e); }, { passive: false });
     page.addEventListener('touchend', () => { if (drag && drag.page) end(); });
     page.addEventListener('touchcancel', () => { if (drag && drag.page) end(); });
   });
-  // En tamaño mínimo, tocar el contenido sube el panel
-  panel.addEventListener('click', (e) => {
-    if (isMobile() && sheet.snap === 'peek' && e.target.closest('.tab-page, .panel-foot')) { e.preventDefault(); e.stopPropagation(); setSheet('mid'); }
-  }, true);
 
+  let wasMobile = isMobile();
   window.addEventListener('resize', debounce(() => {
-    if (isMobile()) setSheet(sheet.snap);
-    else document.documentElement.style.setProperty('--sheet-h', '56vh');
+    if (isMobile() !== wasMobile) { wasMobile = isMobile(); placeLayout(); }
+    if (wasMobile) setSheet(sheet.snap);
+    else document.body.classList.toggle('sheet-peek', false);
   }, 150));
-  if (isMobile()) { document.body.classList.add('panel-hidden'); setSheet('mid'); }
+  placeLayout();
+  setPlanView($('#tab-plan').dataset.view);
+  setSheet('peek');
+  renderHead();
+})();
+
+// Reordenar puntos con el dedo (el arrastre nativo del navegador no funciona en pantallas táctiles)
+(function touchReorder() {
+  const ol = $('#waypoint-list');
+  let from = null, over = null;
+  const clear = () => ol.querySelectorAll('.drop, .dragging').forEach((l) => l.classList.toggle('drop', false) || l.classList.toggle('dragging', false));
+  ol.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' || !e.target.closest('.handle')) return;
+    e.preventDefault();
+    const li = e.target.closest('li[data-i]');
+    from = +li.dataset.i; over = from;
+    li.classList.add('dragging');
+    navigator.vibrate?.(10);
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (from == null) return;
+    const li = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#waypoint-list li[data-i]');
+    if (!li) return;
+    over = +li.dataset.i;
+    ol.querySelectorAll('li').forEach((l) => l.classList.toggle('drop', l === li && over !== from));
+  });
+  window.addEventListener('pointerup', () => {
+    if (from == null) return;
+    const a = from, b = over; from = null;
+    clear();
+    if (a !== b) moveWaypoint(a, b);
+  });
+  window.addEventListener('pointercancel', () => { if (from != null) { from = null; clear(); } });
 })();
 
 document.addEventListener('keydown', (e) => {
@@ -2043,7 +2177,7 @@ $('#btn-check-update').onclick = async () => {
     if (r.savedId && !location.hash && store.getRoute(r.savedId)) openSaved(r.savedId);
     if (r.tab) switchTab(r.tab);
     if (r.snap && isMobile()) setSheet(r.snap);
-    document.body.classList.toggle('panel-hidden', !!r.panelHidden);
+    if (!isMobile()) document.body.classList.toggle('panel-hidden', !!r.panelHidden);
     toast(`App actualizada a la versión ${currentVersion()} ✓`, 3000);
   } catch { /* nada que restaurar */ }
 })();
@@ -2289,7 +2423,7 @@ function renderMyStats() {
   box.hidden = false;
 }
 const renderSavedBase = renderSaved;
-renderSaved = function () { renderSavedBase(); renderMyStats(); };
+renderSaved = function () { renderSavedBase(); renderMyStats(); renderHead(); };
 
 // ======================================================================
 // Mapa sin conexión de la zona visible
@@ -2371,7 +2505,7 @@ map.on('contextmenu', (e) => {
 // ======================================================================
 // Primeros pasos (solo la primera vez)
 // ======================================================================
-if (!store.getPrefs().onboarded && !location.hash) {
+if (!store.getPrefs().onboarded && !location.hash && !isMobile()) {
   const tips = [
     'Toca el mapa para poner el inicio y el destino: la ruta se ajusta sola a los senderos.',
     'Mantén pulsado el mapa para más opciones, como generar una ruta circular desde ese punto.',
