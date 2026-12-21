@@ -12,6 +12,11 @@ Web app (PWA, se instala en el móvil) para **planificar, seguir y grabar rutas 
 - Perfiles de enrutado: Senderismo (montaña), Paseo, Más corta, BTT, Gravel y Cicloturismo.
 - **Hasta 4 rutas alternativas**, ruta **circular**, **ida y vuelta**, invertir, deshacer y rehacer (Ctrl+Z / Ctrl+Y).
 
+**Explorar en el mapa**
+- Al abrir Explorar, el mapa muestra el trazado de todas las rutas del catálogo, coloreadas por dificultad. Los filtros se aplican también al mapa. Al tocar una ruta se abre su ficha con el botón «Abrir ruta».
+- **Toca cualquier punto del mapa** para ver las rutas que pasan cerca, en un radio de 3 km: las del catálogo y las **rutas señalizadas de OpenStreetMap** (GR, PR, SL, caminos históricos…). Cada una se puede **ver** en el mapa o **abrir** para seguirla, con perfil, estadísticas y detección de si es circular.
+- El botón **«Rutas señalizadas en esta zona»** dibuja todas las rutas señalizadas de la parte del mapa que estás viendo.
+
 **Explorar: rutas clásicas de Cataluña**
 - 18 rutas emblemáticas, 3 de ellas circulares, (Pica d'Estats, Pedraforca, Montserrat, Puigmal, Núria, Montseny, La Mola, Mont-rebei, Camí de Ronda, Aigüestortes, Montsant, Els Ports, Sant Pere de Rodes, Taga…) filtrables por **zona**, **qué hay en la ruta** (cimas, lagos, ríos y cascadas, refugios, miradores, bosque, playas, patrimonio, alta montaña), **tipo de recorrido** y **dificultad**.
 - **Previsión del tiempo de los próximos 7 días** en cada ruta, con filtro **“solo rutas con buen tiempo ese día”**.
@@ -73,6 +78,8 @@ Para usar el GPS en el móvil hace falta **HTTPS**. Se puede publicar tal cual e
 | `js/catalog.js` | Catálogo de rutas clásicas de Cataluña |
 | `js/photos.js` | Fotos (IndexedDB, redimensionado, lectura de GPS/fecha EXIF) |
 | `js/access.js` | Ruta en coche hasta el inicio (OSRM, BRouter de reserva) |
+| `js/osmroutes.js` | Rutas señalizadas de OpenStreetMap (Overpass) |
+| `js/catalog-tracks.js`, `js/polyline.js` | Trazados precalculados del catálogo para el mapa |
 
 ## Servicios usados
 

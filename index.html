@@ -103,6 +103,7 @@
         </div>
 
         <div id="route-summary" hidden>
+          <div class="route-source" id="route-source" hidden></div>
           <div class="shape" id="shape"></div>
           <div class="stats">
             <div class="stat hero"><span class="v" id="st-dist">–</span><span class="l">Distancia</span></div>
@@ -212,6 +213,15 @@
 
       <!-- EXPLORAR -->
       <section class="tab-page" id="tab-explore">
+        <div class="explore-tools">
+          <button class="btn primary grow" id="btn-osm-area"><svg><use href="#i-search"/></svg> Rutas señalizadas en esta zona</button>
+          <p class="small muted">O toca cualquier punto del mapa para ver las rutas que pasan cerca.</p>
+        </div>
+        <div id="near-box" hidden>
+          <div class="bd-head"><h4 id="near-title">Rutas cerca del punto</h4><button class="link-btn" id="near-close">Cerrar</button></div>
+          <ul id="near-list" class="near-list"></ul>
+          <div class="divider"></div>
+        </div>
         <h4>Rutas clásicas de Cataluña</h4>
         <div class="filters">
           <div class="filter"><span class="flabel">Zona</span><div class="chips" id="region-chips"></div></div>
@@ -278,6 +288,12 @@
       <button class="fab" id="btn-layers" title="Capas"><svg><use href="#i-layers"/></svg></button>
     </div>
     <div id="layers-menu" class="popover" hidden></div>
+
+    <!-- Barra del explorador sobre el mapa -->
+    <div id="explore-bar" class="glass" hidden>
+      <span>Toca el mapa para ver rutas cerca</span>
+      <button class="btn primary" id="btn-osm-area-map">Rutas señalizadas aquí</button>
+    </div>
 
     <!-- Perfil de elevación -->
     <section id="profile" class="glass" hidden>

@@ -10,6 +10,9 @@ import { driveRoute, currentPosition } from './access.js';
 import { downloadTiles, cacheInfo, clearTiles } from './offline.js';
 import { Recorder } from './recorder.js';
 import { CATALOG, REGIONS, FEATURES, ACCESS, catalogWaypoints, catalogShape, carTarget } from './catalog.js';
+import { CATALOG_TRACKS } from './catalog-tracks.js';
+import { decode } from './polyline.js';
+import * as osm from './osmroutes.js';
 import {
   toast, loading, formatDist, formatDuration, formatElev, debounce, escapeHtml, downloadFile, slugify, projectOnSegment, haversine,
 } from './utils.js';
@@ -130,6 +133,7 @@ const state = {
   catalogId: null, // ruta del catálogo abierta (para el texto de acceso y el aparcamiento)
 };
 let history = [], future = [];
+let exploring = false; // pestaña Explorar activa: el mapa muestra rutas en vez de la ruta planificada
 
 const snapshot = () => JSON.stringify({ w: state.waypoints, m: state.segModes });
 function pushHistory() {
@@ -342,7 +346,7 @@ function toggleSegMode(i) {
 
 function clearRoute(withHistory = true) {
   if (withHistory && state.waypoints.length) pushHistory();
-  Object.assign(state, { mode: 'plan', waypoints: [], segModes: [], segments: [], track: [], stats: null, savedId: null, name: '', catalogId: null });
+  Object.assign(state, { mode: 'plan', waypoints: [], segModes: [], segments: [], track: [], stats: null, savedId: null, name: '', catalogId: null, osmRoute: null });
   $('#route-name').value = '';
   clearAccess();
   photos.deletePhotosFor('draft').then(loadPhotos);
@@ -383,6 +387,7 @@ $('#btn-outback').onclick = () => {
 
 map.on('click', (e) => {
   if (pendingPlace) return placePendingPhoto(e.latlng);
+  if (exploring) return showNear(e.latlng);
   if (nav.active) return;
   addWaypoint(e.latlng);
 });
@@ -634,6 +639,11 @@ function renderSummary() {
 
   renderBreakdown('waytype', WAYTYPES, s.breakdown.waytype, s.distance);
   renderBreakdown('surface', SURFACES, s.breakdown.surface, s.distance);
+  // Trazas importadas o de OSM no traen tipo de vía: no mostrar un desglose vacío
+  for (const k of ['waytype', 'surface']) $(`#bar-${k}`).closest('.breakdown').hidden = Object.keys(s.breakdown[k]).every((x) => x === 'unknown');
+  const src = state.osmRoute;
+  $('#route-source').hidden = !src;
+  if (src) $('#route-source').innerHTML = `Ruta señalizada <b>${escapeHtml(src.ref || '')}</b> · ${escapeHtml(src.netLabel)} · datos de OpenStreetMap${src.from && src.to ? `<br>${escapeHtml(src.from)} → ${escapeHtml(src.to)}` : ''}`;
   const hasSac = Object.keys(s.breakdown.sac).some((k) => k !== 'none');
   $('#sac-box').hidden = !hasSac;
   if (hasSac) renderBreakdown('sac', SAC, s.breakdown.sac, s.distance);
@@ -934,6 +944,7 @@ function saveCurrent(name = currentName(), extra = {}) {
     track: store.packPoints(state.track),
     stats: { distance: s.distance, up: s.up, down: s.down, time: s.time, difficulty: s.difficulty.label, shape: state.shape },
     catalogId: state.catalogId,
+    osmRoute: state.osmRoute || null,
     ...extra,
   };
   try {
@@ -975,6 +986,8 @@ function openSaved(id) {
   } else {
     loadTrack(store.unpackPoints(r.track), r.name);
     state.savedId = r.id;
+    state.osmRoute = r.osmRoute || null;
+    recomputeStats();
   }
   loadPhotos();
   fitRoute();
@@ -983,7 +996,7 @@ function openSaved(id) {
 
 function loadTrack(points, name) {
   history = []; future = [];
-  Object.assign(state, { mode: 'track', waypoints: [], segModes: [], segments: [], name, savedId: null, catalogId: null });
+  Object.assign(state, { mode: 'track', waypoints: [], segModes: [], segments: [], name, savedId: null, catalogId: null, osmRoute: null });
   clearAccess();
   $('#route-name').value = name;
   state.track = finalizeTrack(points.map((p) => ({ ...p })));
@@ -1557,6 +1570,7 @@ function renderCatalog() {
       <div class="tags">${(r.features || []).map((f) => `<span>${FEATURES[f]}</span>`).join('')}<span class="acc"><svg><use href="#i-car"/></svg>${ACCESS[r.access?.mode] || 'En coche'}</span></div>
       ${w ? `<div class="wx ${w.good ? 'good' : 'bad'}"><span class="ic">${w.icon}</span>${fmtDay(flt.day)}: ${w.text.toLowerCase()} · ${Math.round(w.tmin)}° / ${Math.round(w.tmax)}° · lluvia ${w.pop}% · viento ${Math.round(w.gust)} km/h${w.good ? '' : ' · <b>mal día</b>'}</div>` : forecast === false ? '' : '<div class="wx muted">Previsión…</div>'}
     </li>`).join('') || '<li class="empty">Ninguna ruta cumple todos los filtros.</li>';
+  if (exploring) drawCatalogOnMap(list.map((x) => x.r));
 }
 
 async function loadForecast() {
@@ -1596,7 +1610,7 @@ function openCatalog(id) {
   if (state.waypoints.length && state.mode === 'plan' && !state.savedId && !confirm('¿Sustituir la ruta actual?')) return;
   history = []; future = [];
   clearAccess();
-  Object.assign(state, { mode: 'plan', sport: 'hike', alt: 0, savedId: null, name: r.name, segments: [], track: [], catalogId: r.id });
+  Object.assign(state, { mode: 'plan', sport: 'hike', alt: 0, savedId: null, name: r.name, segments: [], track: [], catalogId: r.id, osmRoute: null });
   state.waypoints = catalogWaypoints(r);
   state.segModes = state.waypoints.slice(1).map(() => 'route');
   $('#route-name').value = r.name;
@@ -1614,13 +1628,237 @@ function openCatalog(id) {
 renderCatalog();
 
 // ======================================================================
+// Explorador en el mapa: rutas del catálogo + rutas señalizadas de OpenStreetMap
+// ======================================================================
+const exploreLayer = L.layerGroup();
+const osmLayer = L.layerGroup();
+const nearLayer = L.layerGroup();
+const catLines = Object.fromEntries(Object.entries(CATALOG_TRACKS).map(([id, enc]) => [id, decode(enc)]));
+const LEVEL_COLOR = { Fácil: '#5b8f6e', Moderada: '#2f6b4a', Difícil: '#123524' };
+const hiddenWhileExploring = [routeLayer, wpLayer, photoLayer, accessLayer, poiLayer, selLayer];
+let exploredOnce = false, osmCtrl = null;
+const osmGeomCache = new Map();
+
+function enterExplore() {
+  if (exploring) return;
+  exploring = true;
+  document.body.classList.add('exploring');
+  hiddenWhileExploring.forEach((l) => map.removeLayer(l));
+  hideHover();
+  [exploreLayer, osmLayer, nearLayer].forEach((l) => l.addTo(map));
+  $('#explore-bar').hidden = false;
+  renderCatalog();
+  if (!exploredOnce && !state.track.length) {
+    exploredOnce = true;
+    map.fitBounds(L.latLngBounds(Object.values(catLines).flat()), { padding: [40, 40] });
+  }
+}
+function exitExplore() {
+  if (!exploring) return;
+  exploring = false;
+  document.body.classList.remove('exploring');
+  [exploreLayer, osmLayer, nearLayer].forEach((l) => map.removeLayer(l));
+  hiddenWhileExploring.forEach((l) => l.addTo(map));
+  $('#explore-bar').hidden = true;
+  setTimeout(() => profile.draw(), 50);
+}
+
+function catalogCard(r) {
+  const shape = catalogShape(r);
+  const w = forecast?.[CATALOG.indexOf(r)]?.[flt.day];
+  const div = document.createElement('div');
+  div.className = 'map-card';
+  div.innerHTML = `<div class="t">${escapeHtml(r.name)}</div><div class="a">${escapeHtml(r.area)}</div>
+    <div class="m"><div>${String(r.km).replace('.', ',')} km</div><div>+${r.up} m</div><div><span>${r.level}</span></div><div><span>${SHAPES[shape].label}</span></div>
+    ${w ? `<div><span>${fmtDay(flt.day)}: ${w.icon} ${Math.round(w.tmax)}° · lluvia ${w.pop}%</span></div>` : ''}</div>
+    <button class="btn primary">Abrir ruta</button>`;
+  div.querySelector('button').onclick = () => { map.closePopup(); openCatalog(r.id); };
+  return div;
+}
+
+function drawCatalogOnMap(list) {
+  exploreLayer.clearLayers();
+  for (const r of list) {
+    const line = catLines[r.id];
+    if (!line) continue;
+    const color = LEVEL_COLOR[r.level] || '#2f6b4a';
+    L.polyline(line, { color: '#fff', weight: 8, opacity: 0.9, interactive: false }).addTo(exploreLayer);
+    const pl = L.polyline(line, { color, weight: 4.5, opacity: 1 }).addTo(exploreLayer);
+    const hit = L.polyline(line, { color: '#000', weight: 18, opacity: 0 }).addTo(exploreLayer);
+    hit.bindTooltip(escapeHtml(r.name), { sticky: true, className: 'osm-tip' });
+    hit.on('click', (e) => { L.DomEvent.stopPropagation(e); L.popup().setLatLng(e.latlng).setContent(catalogCard(r)).openOn(map); });
+    hit.on('mouseover', () => pl.setStyle({ weight: 7 }));
+    hit.on('mouseout', () => pl.setStyle({ weight: 4.5 }));
+    L.marker(line[0], { icon: L.divIcon({ className: '', html: `<div class="cat-marker ${catalogShape(r)}"></div>`, iconSize: [14, 14], iconAnchor: [7, 7] }) })
+      .on('click', (e) => { L.DomEvent.stopPropagation(e); L.popup({ offset: [0, -4] }).setLatLng(line[0]).setContent(catalogCard(r)).openOn(map); })
+      .addTo(exploreLayer);
+  }
+}
+
+// Resaltar en el mapa la ruta del catálogo sobre la que está el ratón en la lista
+$('#catalog-list').addEventListener('mouseover', (e) => {
+  const li = e.target.closest('li[data-id]');
+  if (!li || !exploring) return;
+  nearLayer.eachLayer((l) => l.options.hl && nearLayer.removeLayer(l));
+  const line = catLines[li.dataset.id];
+  if (line) L.polyline(line, { color: '#e4ebe6', weight: 12, opacity: 0.55, interactive: false, hl: true }).addTo(nearLayer).bringToBack();
+});
+
+// ---------- Tocar el mapa: rutas cerca de un punto ----------
+const NEAR_RADIUS = 3000;
+async function showNear(latlng) {
+  osmCtrl?.abort();
+  const ctrl = (osmCtrl = new AbortController());
+  nearLayer.clearLayers();
+  L.circle(latlng, { radius: NEAR_RADIUS, color: '#1b4d34', weight: 2, dashArray: '6 6', fillColor: '#1b4d34', fillOpacity: 0.06, interactive: false }).addTo(nearLayer);
+  L.circleMarker(latlng, { radius: 5, color: '#fff', weight: 2, fillColor: '#1b4d34', fillOpacity: 1, interactive: false }).addTo(nearLayer);
+  if (document.body.classList.contains('panel-hidden')) togglePanel();
+  $('#near-box').hidden = false;
+  $('#near-title').textContent = 'Rutas cerca del punto';
+  $('#tab-explore').scrollTop = 0;
+
+  // 1) Rutas del catálogo que pasan cerca (al instante, sin conexión)
+  const cat = CATALOG.map((r) => ({ r, d: osm.distanceToLines(latlng.lat, latlng.lng, [catLines[r.id] || []]) }))
+    .filter((x) => x.d < NEAR_RADIUS * 1.7).sort((a, b) => a.d - b.d);
+  const catHtml = cat.map(({ r, d }) => `<li data-cat="${r.id}"><span class="ref cat">${SHAPES[catalogShape(r)].label.split(' ')[0]}</span>
+    <div class="txt"><div class="n">${escapeHtml(r.name)}</div><div class="s">${String(r.km).replace('.', ',')} km · ${r.level} · a ${formatDist(d)}</div></div>
+    <div class="acts"><button class="btn primary" data-open-cat="${r.id}">Abrir</button></div></li>`).join('');
+  $('#near-list').innerHTML = catHtml + '<li class="msg">Buscando rutas señalizadas (GR, PR, SL…) en OpenStreetMap…</li>';
+  // 2) Rutas señalizadas de OpenStreetMap
+  try {
+    const list = await osm.routesNear(latlng.lat, latlng.lng, NEAR_RADIUS, ctrl.signal);
+    if (ctrl.signal.aborted) return;
+    list.sort((a, b) => (a.km ?? 999) - (b.km ?? 999));
+    nearOsm = list;
+    $('#near-list').innerHTML = catHtml + (list.length ? list.map(osmItem).join('') : '<li class="msg">No hay rutas señalizadas en OpenStreetMap cerca de este punto.</li>');
+    $('#near-title').textContent = `Rutas cerca del punto (${cat.length + list.length})`;
+  } catch (e) {
+    if (!ctrl.signal.aborted) $('#near-list').innerHTML = catHtml + '<li class="msg">No se pudieron cargar las rutas señalizadas (servidor ocupado). Vuelve a tocar el mapa.</li>';
+  }
+}
+let nearOsm = [];
+const osmItem = (r) => `<li data-osm="${r.id}"><span class="ref ${r.network}">${escapeHtml(r.ref || NETWORKS_SHORT(r))}</span>
+  <div class="txt"><div class="n" title="${escapeHtml(r.name)}">${escapeHtml(r.name)}</div><div class="s">${escapeHtml(r.netLabel)}${r.km ? ` · ${String(r.km).replace('.', ',')} km` : ''}${r.roundtrip ? ' · circular' : ''}</div></div>
+  <div class="acts"><button class="btn" data-see="${r.id}">Ver</button><button class="btn primary" data-open-osm="${r.id}">Abrir</button></div></li>`;
+const NETWORKS_SHORT = (r) => osm.NETWORKS[r.network]?.short || 'Ruta';
+
+async function getOsmGeometry(id) {
+  if (!osmGeomCache.has(id)) {
+    loading(true, 'Cargando ruta de OpenStreetMap…');
+    try { osmGeomCache.set(id, await osm.routeGeometry(id)); } finally { loading(false); }
+  }
+  return osmGeomCache.get(id);
+}
+
+async function seeOsm(id) {
+  try {
+    const g = await getOsmGeometry(id);
+    if (!g.lines.length) return toast(g.stages ? 'Es una ruta por etapas: ábrela desde cada etapa.' : 'Esta ruta no tiene trazado en OpenStreetMap');
+    nearLayer.eachLayer((l) => l.options.osmSel && nearLayer.removeLayer(l));
+    L.polyline(g.lines, { color: '#fff', weight: 9, opacity: 0.9, osmSel: true, interactive: false }).addTo(nearLayer);
+    const pl = L.polyline(g.lines, { color: '#1b4d34', weight: 5, osmSel: true }).addTo(nearLayer);
+    pl.bindPopup(osmCard(g)).openPopup(pl.getCenter());
+    map.fitBounds(pl.getBounds(), { padding: [60, 60] });
+    if (window.innerWidth <= 760 && !document.body.classList.contains('panel-hidden')) togglePanel();
+  } catch {
+    toast('No se pudo cargar la ruta');
+  }
+}
+
+function osmCard(r) {
+  const div = document.createElement('div');
+  div.className = 'map-card';
+  div.innerHTML = `<div class="t">${escapeHtml(r.ref ? `${r.ref} · ` : '')}${escapeHtml(r.name)}</div>
+    <div class="a">${escapeHtml(r.netLabel)} · OpenStreetMap</div>
+    <div class="m">${r.km ? `<div>${String(r.km).replace('.', ',')} km</div>` : ''}${r.from && r.to ? `<div><span>${escapeHtml(r.from)} → ${escapeHtml(r.to)}</span></div>` : ''}${r.roundtrip ? '<div><span>Circular</span></div>' : ''}</div>
+    <button class="btn primary">Abrir ruta</button>`;
+  div.querySelector('button').onclick = () => { map.closePopup(); openOsm(r.id); };
+  return div;
+}
+
+async function openOsm(id) {
+  try {
+    const g = await getOsmGeometry(id);
+    if (!g.lines.length) return toast('Esta ruta no tiene trazado en OpenStreetMap');
+    const line = osm.stitch(g.lines);
+    // Aligerar la traza (un punto cada ~15 m) para calcular la elevación rápido
+    const pts = [];
+    let last = null;
+    for (const [lat, lon] of line) {
+      if (last && haversine(last, [lat, lon]) < 15) continue;
+      pts.push({ lat, lon, ele: null, waytype: 'unknown', surface: 'unknown', sac: 'none' });
+      last = [lat, lon];
+    }
+    if (last !== line[line.length - 1]) { const [lat, lon] = line[line.length - 1]; pts.push({ lat, lon, ele: null, waytype: 'unknown', surface: 'unknown', sac: 'none' }); }
+    if (state.waypoints.length && state.mode === 'plan' && !state.savedId && !confirm('¿Sustituir la ruta actual?')) return;
+    const name = `${g.ref ? g.ref + ' · ' : ''}${g.name}`;
+    loadTrack(pts, name);
+    state.osmRoute = { id: g.id, ref: g.ref, name: g.name, netLabel: g.netLabel, from: g.from, to: g.to };
+    recomputeStats();
+    switchTab('plan');
+    fitRoute();
+    toast('Ruta señalizada cargada. Calculando la elevación…');
+  } catch {
+    toast('No se pudo abrir la ruta');
+  }
+}
+
+$('#near-list').addEventListener('click', (e) => {
+  const t = e.target.closest('button');
+  if (!t) return;
+  if (t.dataset.openCat) openCatalog(t.dataset.openCat);
+  if (t.dataset.see) seeOsm(+t.dataset.see);
+  if (t.dataset.openOsm) openOsm(+t.dataset.openOsm);
+});
+$('#near-list').addEventListener('mouseover', (e) => {
+  const li = e.target.closest('li[data-cat]');
+  nearLayer.eachLayer((l) => l.options.hl && nearLayer.removeLayer(l));
+  if (li && catLines[li.dataset.cat]) L.polyline(catLines[li.dataset.cat], { color: '#e4ebe6', weight: 12, opacity: 0.55, interactive: false, hl: true }).addTo(nearLayer);
+});
+$('#near-close').onclick = () => { osmCtrl?.abort(); nearLayer.clearLayers(); $('#near-box').hidden = true; };
+
+// ---------- Rutas señalizadas de toda la zona visible ----------
+async function osmInView() {
+  if (map.getZoom() < 11) return toast('Acércate un poco más al mapa para buscar las rutas de la zona');
+  osmCtrl?.abort();
+  const ctrl = (osmCtrl = new AbortController());
+  loading(true, 'Buscando rutas señalizadas en la zona…');
+  try {
+    const list = await osm.routesInBounds(map.getBounds(), ctrl.signal);
+    if (ctrl.signal.aborted) return;
+    osmLayer.clearLayers();
+    for (const r of list) {
+      if (!r.lines.length) continue;
+      L.polyline(r.lines, { color: '#0e1a14', weight: 6, opacity: 0.55, interactive: false }).addTo(osmLayer);
+      const pl = L.polyline(r.lines, { color: r.color, weight: 3.5, opacity: 1 }).addTo(osmLayer);
+      const hit = L.polyline(r.lines, { color: '#000', weight: 16, opacity: 0 }).addTo(osmLayer);
+      hit.bindTooltip(`${escapeHtml(r.ref ? r.ref + ' · ' : '')}${escapeHtml(r.name)}`, { sticky: true, className: 'osm-tip' });
+      hit.on('mouseover', () => pl.setStyle({ weight: 6 }));
+      hit.on('mouseout', () => pl.setStyle({ weight: 3.5 }));
+      hit.on('click', (e) => { L.DomEvent.stopPropagation(e); L.popup().setLatLng(e.latlng).setContent(osmCard(r)).openOn(map); });
+    }
+    nearOsm = list;
+    $('#near-box').hidden = false;
+    $('#near-title').textContent = `Rutas señalizadas en la zona (${list.length})`;
+    $('#near-list').innerHTML = list.length ? list.sort((a, b) => a.name.localeCompare(b.name, 'es')).map(osmItem).join('') : '<li class="msg">No hay rutas señalizadas en esta zona.</li>';
+    toast(list.length ? `${list.length} rutas señalizadas en la zona` : 'No hay rutas señalizadas en esta zona');
+  } catch {
+    if (!ctrl.signal.aborted) toast('No se pudieron cargar las rutas (servidor ocupado). Inténtalo de nuevo.');
+  } finally {
+    loading(false);
+  }
+}
+$('#btn-osm-area').onclick = osmInView;
+$('#btn-osm-area-map').onclick = osmInView;
+
+// ======================================================================
 // Pestañas, panel, atajos
 // ======================================================================
 function switchTab(name) {
   $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
   $$('.tab-page').forEach((p) => p.classList.toggle('active', p.id === `tab-${name}`));
   if (name === 'routes') renderSaved();
-  if (name === 'explore') loadForecast();
+  if (name === 'explore') { loadForecast(); enterExplore(); } else exitExplore();
   if (document.body.classList.contains('panel-hidden')) togglePanel();
 }
 $$('.tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab)));
