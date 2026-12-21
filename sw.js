@@ -1,5 +1,5 @@
 // Service worker: la app funciona sin conexión y cachea las teselas de mapa ya vistas/descargadas.
-const APP_CACHE = 'senderismapp-app-v4';
+const APP_CACHE = 'senderismapp-app-v5';
 const TILE_CACHE = 'senderismapp-tiles-v1';
 const APP_FILES = [
   './',
@@ -16,6 +16,8 @@ const APP_FILES = [
   'js/offline.js',
   'js/recorder.js',
   'js/catalog.js',
+  'js/photos.js',
+  'js/access.js',
   'vendor/leaflet/leaflet.js',
   'vendor/leaflet/leaflet.css',
   'icons/icon.svg',

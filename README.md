@@ -13,8 +13,19 @@ Web app (PWA, se instala en el móvil) para **planificar, seguir y grabar rutas 
 - **Hasta 4 rutas alternativas**, ruta **circular**, **ida y vuelta**, invertir, deshacer y rehacer (Ctrl+Z / Ctrl+Y).
 
 **Explorar: rutas clásicas de Cataluña**
-- 15 rutas emblemáticas (Pica d'Estats, Pedraforca, Montserrat, Puigmal, Núria, Montseny, La Mola, Mont-rebei, Camí de Ronda, Aigüestortes, Montsant, Els Ports, Sant Pere de Rodes, Taga…) filtrables por zona.
+- 18 rutas emblemáticas, 3 de ellas circulares, (Pica d'Estats, Pedraforca, Montserrat, Puigmal, Núria, Montseny, La Mola, Mont-rebei, Camí de Ronda, Aigüestortes, Montsant, Els Ports, Sant Pere de Rodes, Taga…) filtrables por **zona**, **qué hay en la ruta** (cimas, lagos, ríos y cascadas, refugios, miradores, bosque, playas, patrimonio, alta montaña), **tipo de recorrido** y **dificultad**.
+- **Previsión del tiempo de los próximos 7 días** en cada ruta, con filtro **“solo rutas con buen tiempo ese día”**.
 - Textos propios y puntos de OpenStreetMap. El trazado se calcula por los senderos al abrir la ruta.
+
+**Fotos del camino**
+- Haz una foto con la cámara o añádela desde la galería: queda colocada en el punto de la ruta donde se hizo, con su km y altitud.
+- La ubicación sale de los datos GPS de la propia foto, del GPS del móvil o, en las rutas grabadas, de la hora de la foto. Si no hay forma de saberlo, tocas el mapa.
+- Las fotos se ven como miniaturas en el mapa y como marcas en el perfil, y se abren en un visor (anterior/siguiente, ver en el mapa, recolocar, borrar). Se guardan en el propio navegador.
+
+**Tipo de recorrido y cómo llegar**
+- Cada ruta indica si es **circular**, de **ida y vuelta** o **lineal (solo ida)**. Se detecta analizando la traza.
+- **Cómo llegar:** tramo **en coche** desde tu ubicación o desde un pueblo (OSRM), con el **aparcamiento (P)** donde se deja el coche, el tramo **a pie** hasta el inicio y la ruta. Cada tramo se dibuja con un estilo distinto en el mapa y hay enlace para abrirlo en el navegador del coche.
+- Las rutas del catálogo indican el acceso real (coche, coche + cremallera, coche + taxi 4x4).
 
 **Análisis de la ruta**
 - Distancia, duración estimada según la forma física (Tobler + norma DIN 33466), desnivel positivo y negativo, altitud máxima y mínima.
@@ -23,7 +34,7 @@ Web app (PWA, se instala en el móvil) para **planificar, seguir y grabar rutas 
 - La línea del mapa se puede colorear por pendiente, tipo de vía, superficie o SAC.
 - **Perfil de elevación interactivo**, sincronizado con el mapa. Arrastra sobre el perfil para medir un tramo.
 - **Previsión del tiempo a lo largo de la ruta**: la hora y el punto por los que pasarás, a su altitud (Open-Meteo).
-- **Puntos de interés** junto a la ruta: fuentes, cimas, refugios, miradores, collados, cascadas… (Overpass).
+- **Puntos de interés** junto a la ruta (fuentes, cimas, refugios, miradores, collados, cascadas…), con filtro por tipo (Overpass).
 
 **Navegación y grabación**
 - **Navegación** con GPS: distancia restante, hora de llegada, subida restante y **aviso con vibración si te sales de la ruta**.
@@ -60,9 +71,11 @@ Para usar el GPS en el móvil hace falta **HTTPS**. Se puede publicar tal cual e
 | `js/offline.js`, `sw.js` | Mapas sin conexión y service worker |
 | `js/gpx.js`, `js/storage.js` | GPX y almacenamiento local |
 | `js/catalog.js` | Catálogo de rutas clásicas de Cataluña |
+| `js/photos.js` | Fotos (IndexedDB, redimensionado, lectura de GPS/fecha EXIF) |
+| `js/access.js` | Ruta en coche hasta el inicio (OSRM, BRouter de reserva) |
 
 ## Servicios usados
 
-Todos son gratuitos y públicos, así que hay que respetar sus políticas de uso: BRouter (enrutado), Nominatim (máximo 1 petición por segundo, la app ya lo limita), Open-Meteo, Overpass y los servidores de teselas. Para un uso intensivo conviene montar tu propio servidor BRouter (`BROUTER_URL` en `js/router.js`).
+Todos son gratuitos y públicos, así que hay que respetar sus políticas de uso: BRouter (enrutado), OSRM (coche), Nominatim (máximo 1 petición por segundo, la app ya lo limita), Open-Meteo, Overpass y los servidores de teselas. Para un uso intensivo conviene montar tu propio servidor BRouter (`BROUTER_URL` en `js/router.js`).
 
 Datos © colaboradores de OpenStreetMap (ODbL).

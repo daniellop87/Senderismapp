@@ -2,13 +2,39 @@
 // Textos propios; coordenadas de OpenStreetMap (Nominatim). El trazado no se guarda:
 // la app lo calcula al abrir la ruta por los senderos de OSM con el perfil de senderismo.
 // outback: true → ida y vuelta por el mismo camino.
+// features: qué hay en la ruta · access: cómo se llega (coche, cremallera, taxi)
 // km / up / level: valores calculados con el propio enrutador de la app (perfil Senderismo).
 
 export const REGIONS = ['Pirineo', 'Prepirineo', 'Interior', 'Costa'];
 
+// Qué se puede encontrar en la ruta (etiquetas propias de cada ruta del catálogo)
+export const FEATURES = {
+  cima: 'Cimas',
+  lagos: 'Lagos',
+  agua: 'Ríos y cascadas',
+  refugio: 'Refugios',
+  mirador: 'Miradores',
+  bosque: 'Bosque',
+  playa: 'Playas y calas',
+  patrimonio: 'Patrimonio',
+  alta: 'Alta montaña',
+};
+
+export const ACCESS = { car: 'En coche', train: 'Coche + cremallera', taxi: 'Coche + taxi 4x4' };
+
+/** Tipo de recorrido según sus puntos: circular, ida y vuelta o lineal. */
+export function catalogShape(r) {
+  if (r.outback) return 'idavuelta';
+  const a = r.waypoints[0], z = r.waypoints[r.waypoints.length - 1];
+  return Math.abs(a.lat - z.lat) < 0.002 && Math.abs(a.lng - z.lng) < 0.002 ? 'circular' : 'lineal';
+}
+
+/** Punto al que se llega en coche: el aparcamiento indicado o el inicio de la ruta. */
+export const carTarget = (r) => r.access?.parking || r.waypoints[0];
+
 export const CATALOG = [
   {
-    id: 'pica-estats', km: 15.6, up: 1389, level: 'Difícil', name: "Pica d'Estats desde el Pla de Boet", region: 'Pirineo', area: 'Vall Ferrera · Pallars Sobirà',
+    id: 'pica-estats', features: ['cima', 'lagos', 'refugio', 'alta'], access: { mode: 'car', text: 'En coche hasta el Pla de Boet por la pista de la Vall Ferrera desde Àreu (últimos km sin asfaltar).' }, km: 15.6, up: 1389, level: 'Difícil', name: "Pica d'Estats desde el Pla de Boet", region: 'Pirineo', area: 'Vall Ferrera · Pallars Sobirà',
     summary: 'El techo de Cataluña (3.143 m). Larga subida por la Vall Ferrera pasando por el refugio y los lagos de Sotllo. Alta montaña: solo con buen tiempo y en verano.',
     outback: true,
     waypoints: [
@@ -18,7 +44,7 @@ export const CATALOG = [
     ],
   },
   {
-    id: 'pedraforca', km: 6.2, up: 823, level: 'Moderada', name: 'Pedraforca: Pollegó Superior', region: 'Prepirineo', area: 'Saldes · Berguedà',
+    id: 'pedraforca', features: ['cima', 'refugio', 'mirador', 'bosque', 'alta'], access: { mode: 'car', text: 'En coche desde Saldes por la pista asfaltada del Mirador de Gresolet hasta el refugio. En verano puede haber restricciones de acceso.' }, km: 6.2, up: 823, level: 'Moderada', name: 'Pedraforca: Pollegó Superior', region: 'Prepirineo', area: 'Saldes · Berguedà',
     summary: 'La montaña más emblemática de Cataluña. Desde el refugio Lluís Estasen hasta la cima norte (2.506 m). Tramo final con trepadas fáciles y patio: no apto si hay vértigo.',
     outback: true,
     waypoints: [
@@ -27,7 +53,7 @@ export const CATALOG = [
     ],
   },
   {
-    id: 'montserrat-sant-jeroni', km: 8.3, up: 545, level: 'Moderada', name: 'Montserrat: Sant Jeroni desde el monasterio', region: 'Interior', area: 'Bages',
+    id: 'montserrat-sant-jeroni', features: ['cima', 'mirador', 'patrimonio'], access: { mode: 'car', text: 'En coche hasta los aparcamientos del monasterio (de pago). También se llega en cremallera desde Monistrol o en el aeri.', parking: { lat: 41.59502, lng: 1.83952, name: 'Aparcamiento del monasterio' } }, km: 8.3, up: 545, level: 'Moderada', name: 'Montserrat: Sant Jeroni desde el monasterio', region: 'Interior', area: 'Bages',
     summary: 'Subida al punto más alto de Montserrat (1.236 m) entre agujas de conglomerado. Mirador de 360° que llega hasta el Pirineo en días claros.',
     outback: true,
     waypoints: [
@@ -36,7 +62,7 @@ export const CATALOG = [
     ],
   },
   {
-    id: 'puigmal-nuria', km: 9.0, up: 941, level: 'Moderada', name: 'Puigmal desde Núria', region: 'Pirineo', area: 'Vall de Núria · Ripollès',
+    id: 'puigmal-nuria', features: ['cima', 'mirador', 'alta'], access: { mode: 'train', text: 'En coche hasta Queralbs (o Ribes de Freser) y desde allí cremallera hasta Núria: a Núria no se puede subir en coche.', parking: { lat: 42.35137, lng: 2.16566, name: 'Estación del cremallera de Queralbs' } }, km: 9.0, up: 941, level: 'Moderada', name: 'Puigmal desde Núria', region: 'Pirineo', area: 'Vall de Núria · Ripollès',
     summary: 'Cima de 2.913 m sobre la frontera. Subida constante por prados alpinos desde el santuario, al que se llega en cremallera.',
     outback: true,
     waypoints: [
@@ -45,7 +71,7 @@ export const CATALOG = [
     ],
   },
   {
-    id: 'cami-vell-nuria', km: 7.2, up: 795, level: 'Moderada', name: 'Camino viejo de Queralbs a Núria', region: 'Pirineo', area: 'Gorges del Freser · Ripollès',
+    id: 'cami-vell-nuria', features: ['agua', 'patrimonio', 'bosque'], access: { mode: 'car', text: 'En coche hasta Queralbs (aparcamiento junto a la estación). Se puede volver en el cremallera.', parking: { lat: 42.35137, lng: 2.16566, name: 'Aparcamiento de la estación de Queralbs' } }, km: 7.2, up: 795, level: 'Moderada', name: 'Camino viejo de Queralbs a Núria', region: 'Pirineo', area: 'Gorges del Freser · Ripollès',
     summary: 'Sendero histórico por las gargantas del río Núria, con cascadas y puentes. Se puede volver en el cremallera.',
     outback: false,
     waypoints: [
@@ -54,7 +80,7 @@ export const CATALOG = [
     ],
   },
   {
-    id: 'turo-home', km: 7.9, up: 567, level: 'Moderada', name: "Turó de l'Home desde Santa Fe", region: 'Interior', area: 'Montseny',
+    id: 'turo-home', features: ['cima', 'bosque', 'mirador', 'lagos'], access: { mode: 'car', text: 'En coche hasta Santa Fe del Montseny por la BV-5114. Aparcamiento limitado en fines de semana.' }, km: 7.9, up: 567, level: 'Moderada', name: "Turó de l'Home desde Santa Fe", region: 'Interior', area: 'Montseny',
     summary: 'El techo del Montseny (1.706 m), entre hayedos y abetos. Una de las excursiones con más ambiente de montaña cerca de Barcelona.',
     outback: true,
     waypoints: [
@@ -63,7 +89,7 @@ export const CATALOG = [
     ],
   },
   {
-    id: 'matagalls', km: 7.6, up: 543, level: 'Moderada', name: 'Matagalls desde Collformic', region: 'Interior', area: 'Montseny · Osona',
+    id: 'matagalls', features: ['cima', 'mirador'], access: { mode: 'car', text: 'En coche hasta el Coll Formic por la BV-5301 (El Brull – Seva – Montseny).' }, km: 7.6, up: 543, level: 'Moderada', name: 'Matagalls desde Collformic', region: 'Interior', area: 'Montseny · Osona',
     summary: 'Cresta herbosa y muy panorámica hasta la cruz del Matagalls (1.697 m). Sencilla y perfecta para iniciarse.',
     outback: true,
     waypoints: [
@@ -72,7 +98,7 @@ export const CATALOG = [
     ],
   },
   {
-    id: 'la-mola', km: 3.7, up: 444, level: 'Fácil', name: 'La Mola desde Can Robert', region: 'Interior', area: 'Sant Llorenç del Munt · Vallès',
+    id: 'la-mola', features: ['cima', 'patrimonio', 'mirador'], access: { mode: 'car', text: 'En coche hasta el aparcamiento de Can Robert, en la carretera de Matadepera a Talamanca.' }, km: 3.7, up: 444, level: 'Fácil', name: 'La Mola desde Can Robert', region: 'Interior', area: 'Sant Llorenç del Munt · Vallès',
     summary: 'Clásico del Vallès hasta el monasterio románico de Sant Llorenç (1.104 m), entre roquedos y la Canal del Llor.',
     outback: true,
     waypoints: [
@@ -81,7 +107,7 @@ export const CATALOG = [
     ],
   },
   {
-    id: 'mont-rebei', km: 5.9, up: 154, level: 'Fácil', name: 'Congost de Mont-rebei', region: 'Prepirineo', area: 'Montsec · Pallars Jussà',
+    id: 'mont-rebei', features: ['agua', 'mirador'], access: { mode: 'car', text: 'En coche hasta el aparcamiento de La Masieta (Pallars Jussà). En temporada alta hay que reservar plaza.' }, km: 5.9, up: 154, level: 'Fácil', name: 'Congost de Mont-rebei', region: 'Prepirineo', area: 'Montsec · Pallars Jussà',
     summary: 'Desfiladero espectacular del Noguera Ribagorçana, con un camino excavado en la pared y pasarelas colgantes. Hay que reservar aparcamiento en temporada alta.',
     outback: true,
     waypoints: [
@@ -90,7 +116,7 @@ export const CATALOG = [
     ],
   },
   {
-    id: 'cami-ronda-palafrugell', km: 6.2, up: 218, level: 'Fácil', name: 'Camí de Ronda: Calella – Llafranc – Tamariu', region: 'Costa', area: 'Costa Brava · Baix Empordà',
+    id: 'cami-ronda-palafrugell', features: ['playa', 'mirador', 'patrimonio'], access: { mode: 'car', text: 'En coche hasta Calella de Palafrugell (zona azul en verano). Vuelta a pie por el mismo camino o en taxi.' }, km: 6.2, up: 218, level: 'Fácil', name: 'Camí de Ronda: Calella – Llafranc – Tamariu', region: 'Costa', area: 'Costa Brava · Baix Empordà',
     summary: 'Sendero litoral entre calas, pinos y el faro de Sant Sebastià. Fácil y con sitios para bañarse.',
     outback: false,
     waypoints: [
@@ -100,7 +126,7 @@ export const CATALOG = [
     ],
   },
   {
-    id: 'sant-maurici-amitges', km: 7.1, up: 421, level: 'Moderada', name: 'Estany de Sant Maurici – Refugi d\'Amitges', region: 'Pirineo', area: "Aigüestortes i Estany de Sant Maurici",
+    id: 'sant-maurici-amitges', features: ['lagos', 'refugio', 'bosque', 'alta'], access: { mode: 'taxi', text: 'En coche hasta el aparcamiento de Prat de Pierró (Espot); de ahí al lago, taxi 4x4 o 1 h a pie. Dentro del Parque no se puede circular en coche.', parking: { lat: 42.58454, lng: 1.04798, name: 'Aparcamiento de Prat de Pierró' } }, km: 7.1, up: 421, level: 'Moderada', name: 'Estany de Sant Maurici – Refugi d\'Amitges', region: 'Pirineo', area: "Aigüestortes i Estany de Sant Maurici",
     summary: 'Ruta de lagos en el corazón del Parque Nacional, a los pies de los Encantats, pasando por el estany de Ratera.',
     outback: true,
     waypoints: [
@@ -110,7 +136,7 @@ export const CATALOG = [
     ],
   },
   {
-    id: 'roca-corbatera', km: 13.3, up: 565, level: 'Moderada', name: 'Roca Corbatera desde La Morera de Montsant', region: 'Interior', area: 'Serra del Montsant · Priorat',
+    id: 'roca-corbatera', features: ['cima', 'mirador'], access: { mode: 'car', text: 'En coche hasta La Morera de Montsant (aparcamiento a la entrada del pueblo).' }, km: 13.3, up: 565, level: 'Moderada', name: 'Roca Corbatera desde La Morera de Montsant', region: 'Interior', area: 'Serra del Montsant · Priorat',
     summary: 'Subida por el Grau de la Grallera a la cima del Montsant (1.163 m), con vistas al Priorat y al mar.',
     outback: true,
     waypoints: [
@@ -119,7 +145,7 @@ export const CATALOG = [
     ],
   },
   {
-    id: 'mont-caro', km: 2.7, up: 347, level: 'Fácil', name: 'Mont Caro desde el Refugi Caro', region: 'Interior', area: 'Els Ports · Baix Ebre',
+    id: 'mont-caro', features: ['cima', 'mirador', 'refugio', 'bosque'], access: { mode: 'car', text: 'En coche desde Roquetes por la carretera de Els Ports hasta el Refugi Caro.' }, km: 2.7, up: 347, level: 'Fácil', name: 'Mont Caro desde el Refugi Caro', region: 'Interior', area: 'Els Ports · Baix Ebre',
     summary: 'La cima más alta de Els Ports (1.441 m): paisaje kárstico, pinares y vistas al delta del Ebro.',
     outback: true,
     waypoints: [
@@ -128,7 +154,7 @@ export const CATALOG = [
     ],
   },
   {
-    id: 'sant-pere-rodes', km: 11.2, up: 713, level: 'Moderada', name: 'Sant Pere de Rodes desde El Port de la Selva', region: 'Costa', area: "Cap de Creus · Alt Empordà",
+    id: 'sant-pere-rodes', features: ['patrimonio', 'mirador', 'playa'], access: { mode: 'car', text: 'En coche hasta El Port de la Selva. También se puede subir en coche al monasterio y hacer solo la parte alta.' }, km: 11.2, up: 713, level: 'Moderada', name: 'Sant Pere de Rodes desde El Port de la Selva', region: 'Costa', area: "Cap de Creus · Alt Empordà",
     summary: 'Antiguo camino de peregrinos hasta el monasterio benedictino y el castillo de Sant Salvador de Verdera, sobre el golfo de Roses.',
     outback: true,
     waypoints: [
@@ -138,12 +164,51 @@ export const CATALOG = [
     ],
   },
   {
-    id: 'taga', km: 3.3, up: 392, level: 'Fácil', name: 'El Taga desde el Coll de Jou', region: 'Pirineo', area: 'Ogassa · Ripollès',
+    id: 'taga', features: ['cima', 'mirador'], access: { mode: 'car', text: 'En coche hasta el Coll de Jou por la pista desde Ogassa.' }, km: 3.3, up: 392, level: 'Fácil', name: 'El Taga desde el Coll de Jou', region: 'Pirineo', area: 'Ogassa · Ripollès',
     summary: 'Cima herbosa de 2.040 m, muy aérea y con vistas a Núria, el Puigmal y el Canigó. Corta y agradecida.',
     outback: true,
     waypoints: [
       { lat: 42.2698, lng: 2.20798, name: 'Coll de Jou' },
       { lat: 42.28058, lng: 2.21021, name: 'Creu del Taga' },
+    ],
+  },
+  {
+    id: 'la-mola-circular', km: 4.6, up: 448, level: 'Fácil', features: ['cima', 'patrimonio', 'mirador'],
+    access: { mode: 'car', text: 'En coche hasta el aparcamiento de Can Robert, en la carretera de Matadepera a Talamanca.' },
+    name: 'La Mola y el Morral del Drac (circular)', region: 'Interior', area: 'Sant Llorenç del Munt · Vallès',
+    summary: 'Variante circular de La Mola: subida al monasterio y vuelta por el Morral del Drac, una de las formas rocosas más curiosas del parque.',
+    outback: false,
+    waypoints: [
+      { lat: 41.63334, lng: 2.00456, name: 'Can Robert' },
+      { lat: 41.64129, lng: 2.01792, name: 'La Mola' },
+      { lat: 41.64576, lng: 2.01509, name: 'Morral del Drac' },
+      { lat: 41.63334, lng: 2.00456, name: 'Can Robert' },
+    ],
+  },
+  {
+    id: 'montseny-circular', km: 9.7, up: 650, level: 'Moderada', features: ['cima', 'bosque', 'mirador', 'lagos'],
+    access: { mode: 'car', text: 'En coche hasta Santa Fe del Montseny por la BV-5114. Aparcamiento limitado en fines de semana.' },
+    name: "Turó de l'Home y Les Agudes (circular)", region: 'Interior', area: 'Montseny',
+    summary: 'Las dos cimas más altas del Montseny en una vuelta circular desde Santa Fe, entre hayedos, abetos y la cresta que las une.',
+    outback: false,
+    waypoints: [
+      { lat: 41.77304, lng: 2.46351, name: 'Santa Fe del Montseny' },
+      { lat: 41.77649, lng: 2.43482, name: "Turó de l'Home" },
+      { lat: 41.78932, lng: 2.44395, name: 'Les Agudes' },
+      { lat: 41.77304, lng: 2.46351, name: 'Santa Fe del Montseny' },
+    ],
+  },
+  {
+    id: 'cap-creus-circular', km: 13.9, up: 401, level: 'Moderada', features: ['playa', 'mirador', 'patrimonio'],
+    access: { mode: 'car', text: 'En coche hasta Cadaqués (aparcamientos de pago a la entrada del pueblo).' },
+    name: 'Cadaqués – Cap de Creus – Portlligat (circular)', region: 'Costa', area: 'Cap de Creus · Alt Empordà',
+    summary: 'Paisaje mineral junto al mar hasta el faro del punto más oriental de la península, pasando por Portlligat.',
+    outback: false,
+    waypoints: [
+      { lat: 42.28935, lng: 3.27522, name: 'Cadaqués' },
+      { lat: 42.29405, lng: 3.28636, name: 'Portlligat' },
+      { lat: 42.31891, lng: 3.31592, name: 'Far del Cap de Creus' },
+      { lat: 42.28935, lng: 3.27522, name: 'Cadaqués' },
     ],
   },
 ];

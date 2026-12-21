@@ -178,3 +178,35 @@ export function indexAtDist(pts, d) {
   }
   return lo;
 }
+
+/**
+ * Tipo de recorrido:
+ * - 'circular': empieza y acaba en el mismo sitio sin repetir camino
+ * - 'idavuelta': vuelve al inicio por el mismo camino
+ * - 'lineal': acaba en otro sitio (solo ida)
+ */
+export function routeShape(pts) {
+  if (!pts || pts.length < 2) return null;
+  const a = pts[0], z = pts[pts.length - 1];
+  const total = z.dist;
+  const gap = haversine([a.lat, a.lon], [z.lat, z.lon]);
+  if (gap > Math.max(250, total * 0.05)) return { type: 'lineal', gap };
+  // ¿Cuánto del primer medio recorrido se repite en el segundo?
+  const half = indexAtDist(pts, total / 2);
+  const second = pts.slice(half).filter((_, i) => i % 2 === 0);
+  let shared = 0, n = 0, last = -Infinity;
+  for (let i = 0; i < half; i++) {
+    if (pts[i].dist - last < Math.max(40, total / 400)) continue;
+    last = pts[i].dist;
+    n++;
+    if (second.some((q) => Math.abs(q.lat - pts[i].lat) < 0.0004 && Math.abs(q.lon - pts[i].lon) < 0.0005 && haversine([q.lat, q.lon], [pts[i].lat, pts[i].lon]) < 30)) shared++;
+  }
+  const overlap = n ? shared / n : 0;
+  return { type: overlap > 0.6 ? 'idavuelta' : 'circular', gap, overlap };
+}
+
+export const SHAPES = {
+  circular: { label: 'Circular', text: 'Empieza y termina en el mismo punto sin repetir camino.' },
+  idavuelta: { label: 'Ida y vuelta', text: 'Se vuelve al inicio por el mismo camino.' },
+  lineal: { label: 'Lineal (solo ida)', text: 'Termina en un sitio distinto del inicio: planifica la vuelta.' },
+};

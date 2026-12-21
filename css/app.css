@@ -177,11 +177,11 @@ select option { background: #12161d; }
 .btn:active:not(:disabled) { transform: scale(.97); }
 .btn:disabled { opacity: .35; cursor: default; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-.btn.primary:hover:not(:disabled) { background: #d4ff66;  }
+.btn.primary:hover:not(:disabled) { background: var(--accent-2); border-color: var(--accent-2); }
 .btn.accent { background: transparent; border-color: var(--accent-2); color: var(--fg); font-weight: 600; }
 .btn.accent:hover:not(:disabled) { background: var(--accent-soft) !important; }
 .btn.danger { color: var(--danger); }
-.btn.danger:hover:not(:disabled) { border-color: rgba(255, 92, 108, .4); background: rgba(255, 92, 108, .08); }
+.btn.danger:hover:not(:disabled) { border-color: rgba(192, 106, 95, .45); background: rgba(192, 106, 95, .1); }
 .btn.grow { flex: 1; justify-content: center; }
 .link-btn { background: none; border: 0; color: var(--accent-2); cursor: pointer; font-size: 11.5px; padding: 0; }
 .link-btn:hover { text-decoration: underline; }
@@ -378,3 +378,87 @@ body.panel-hidden #profile { left: var(--gap); }
   #nav-hud { padding: 10px; }
   .nav-row .v { font-size: 17px; }
 }
+
+/* ---------- Tipo de recorrido ---------- */
+.shape { display: flex; align-items: center; gap: 10px; margin: 4px 0 2px; }
+.shape-badge {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 5px 11px; border-radius: 20px;
+  font-size: 12px; font-weight: 600; background: var(--accent); color: #fff;
+}
+.shape-badge.idavuelta { background: var(--surface-2); color: var(--fg); border: 1px solid var(--line-2); }
+.shape-badge.lineal { background: transparent; color: var(--fg); border: 1px dashed var(--muted); }
+.shape-badge svg, .shape-mini svg { width: 14px; height: 14px; }
+.shape .small { line-height: 1.35; }
+.shape-mini { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.shape-mini.circular { color: var(--accent-2); font-weight: 500; }
+
+/* ---------- Cómo llegar ---------- */
+.access-note { font-size: 12.5px; color: var(--muted); line-height: 1.5; margin: 0 0 10px; }
+.access-note b { color: var(--fg); font-weight: 500; }
+.access-form { display: flex; gap: 6px; }
+.access-form input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); outline: none; font-size: 13px; }
+.access-form input:focus { border-color: var(--accent-2); }
+.legs { list-style: none; padding: 0; margin: 12px 0 4px; font-size: 12.5px; }
+.legs li { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; line-height: 1.4; }
+.legs li + li { border-top: 1px solid var(--line); }
+.legs .muted { font-size: 11.5px; }
+.leg { flex: none; width: 26px; height: 0; margin-top: 8px; border-top: 4px solid; }
+.leg.car { border-top: 4px dashed var(--fg); }
+.leg.walk { border-top: 3px dotted var(--accent-2); }
+.leg.train { border-top: 3px double var(--muted); }
+.leg.route { border-top-color: var(--accent-2); }
+.toolbar.tight { margin: 8px 0; }
+a.btn { color: var(--fg); text-decoration: none; }
+.car-marker {
+  width: 26px; height: 26px; border-radius: 7px; background: var(--fg); color: var(--bg); border: 2px solid var(--bg);
+  display: grid; place-items: center; font-weight: 700; font-size: 13px; box-shadow: 0 1px 4px rgba(0,0,0,.4);
+}
+.car-marker.origin { border-radius: 50%; }
+.car-marker svg { width: 15px; height: 15px; }
+
+/* ---------- Fotos ---------- */
+.photo-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 6px; }
+.photo {
+  position: relative; aspect-ratio: 1; border: 0; border-radius: 8px; padding: 0; cursor: pointer;
+  background: var(--surface-2) center / cover no-repeat; overflow: hidden;
+}
+.photo span {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 4px; font-size: 10px; text-align: left;
+  background: linear-gradient(transparent, rgba(0,0,0,.7)); color: #fff;
+}
+.photo:hover { outline: 2px solid var(--accent-2); }
+.photo-marker {
+  width: 34px; height: 34px; border-radius: 50%; border: 2px solid #fff; background: var(--surface) center / cover no-repeat;
+  box-shadow: 0 2px 6px rgba(0,0,0,.45); cursor: pointer;
+}
+.leaflet-container.placing, .leaflet-container.placing .leaflet-interactive { cursor: copy !important; }
+#lightbox {
+  position: fixed; inset: 0; z-index: 3000; background: rgba(6, 12, 9, .94); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; padding: 16px; gap: 12px;
+}
+#lightbox figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; max-height: calc(100% - 70px); }
+#lightbox img { max-width: 100%; max-height: calc(100vh - 150px); border-radius: 10px; object-fit: contain; }
+#lightbox figcaption { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; text-align: center; }
+#lightbox figcaption span { color: var(--muted); font-size: 12px; }
+.lb-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+
+/* ---------- Filtros de Explorar ---------- */
+.filters { margin: 10px 0 6px; }
+.filter { margin-bottom: 10px; }
+.flabel { display: block; font-size: 11px; color: var(--dim); margin-bottom: 5px; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); margin-top: 8px; cursor: pointer; }
+.check input { accent-color: var(--accent-2); }
+.catalog-count { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.catalog-list .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.catalog-list .tags span { font-size: 10.5px; padding: 2px 7px; border-radius: 10px; background: var(--surface-2); color: var(--muted); }
+.catalog-list .tags .acc { display: inline-flex; align-items: center; gap: 4px; background: transparent; border: 1px solid var(--line-2); }
+.catalog-list .tags svg { width: 11px; height: 11px; }
+.catalog-list .m { flex-wrap: wrap; align-items: center; }
+.catalog-list .wx { margin-top: 8px; font-size: 12px; color: var(--muted); }
+.catalog-list .wx .ic { display: inline-block; width: 16px; color: var(--fg); }
+.catalog-list .wx.good { color: var(--fg); }
+.catalog-list .wx.bad b { color: var(--danger); font-weight: 500; }
+.catalog-list li.empty { cursor: default; color: var(--muted); font-size: 13px; }
+.weather .w .ic { font-size: 18px; }
+#poi-chips { margin-bottom: 8px; }

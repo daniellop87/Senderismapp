@@ -42,14 +42,45 @@ export async function reverseName(lat, lng) {
 }
 
 // ---------- Tiempo ----------
+// Símbolos monocromos (sin emojis de color) para mantener la estética minimalista
+const T = '\uFE0E';
+const SUN = '☀' + T, PART = '⛅' + T, CLOUD = '☁' + T, FOG = '≋', RAIN = '☂' + T, SNOW = '❄' + T, STORM = '⚡' + T;
 const WMO = {
-  0: ['☀️', 'Despejado'], 1: ['🌤️', 'Poco nuboso'], 2: ['⛅', 'Nubes y claros'], 3: ['☁️', 'Cubierto'],
-  45: ['🌫️', 'Niebla'], 48: ['🌫️', 'Niebla helada'], 51: ['🌦️', 'Llovizna'], 53: ['🌦️', 'Llovizna'], 55: ['🌧️', 'Llovizna intensa'],
-  61: ['🌧️', 'Lluvia débil'], 63: ['🌧️', 'Lluvia'], 65: ['🌧️', 'Lluvia fuerte'], 66: ['🌧️', 'Lluvia helada'], 67: ['🌧️', 'Lluvia helada'],
-  71: ['🌨️', 'Nieve débil'], 73: ['🌨️', 'Nieve'], 75: ['❄️', 'Nieve fuerte'], 77: ['🌨️', 'Granizo fino'],
-  80: ['🌦️', 'Chubascos'], 81: ['🌧️', 'Chubascos'], 82: ['⛈️', 'Chubascos fuertes'], 85: ['🌨️', 'Chubascos de nieve'], 86: ['🌨️', 'Chubascos de nieve'],
-  95: ['⛈️', 'Tormenta'], 96: ['⛈️', 'Tormenta con granizo'], 99: ['⛈️', 'Tormenta con granizo'],
+  0: [SUN, 'Despejado'], 1: [SUN, 'Poco nuboso'], 2: [PART, 'Nubes y claros'], 3: [CLOUD, 'Cubierto'],
+  45: [FOG, 'Niebla'], 48: [FOG, 'Niebla helada'], 51: [RAIN, 'Llovizna'], 53: [RAIN, 'Llovizna'], 55: [RAIN, 'Llovizna intensa'],
+  61: [RAIN, 'Lluvia débil'], 63: [RAIN, 'Lluvia'], 65: [RAIN, 'Lluvia fuerte'], 66: [RAIN, 'Lluvia helada'], 67: [RAIN, 'Lluvia helada'],
+  71: [SNOW, 'Nieve débil'], 73: [SNOW, 'Nieve'], 75: [SNOW, 'Nieve fuerte'], 77: [SNOW, 'Granizo fino'],
+  80: [RAIN, 'Chubascos'], 81: [RAIN, 'Chubascos'], 82: [RAIN, 'Chubascos fuertes'], 85: [SNOW, 'Chubascos de nieve'], 86: [SNOW, 'Chubascos de nieve'],
+  95: [STORM, 'Tormenta'], 96: [STORM, 'Tormenta con granizo'], 99: [STORM, 'Tormenta con granizo'],
 };
+export const weatherInfo = (code) => ({ icon: (WMO[code] || ['–'])[0], text: (WMO[code] || ['', '—'])[1] });
+
+/**
+ * Previsión diaria (7 días) para varios puntos a la vez.
+ * Devuelve, por punto, [{ date: 'AAAA-MM-DD', code, tmax, tmin, pop, gust, good }].
+ */
+const dailyCache = new Map();
+export async function dailyForecast(points) {
+  const key = points.map((p) => `${p.lat.toFixed(3)},${p.lng.toFixed(3)}`).join('|');
+  const hit = dailyCache.get(key);
+  if (hit && Date.now() - hit.t < 30 * 60000) return hit.data;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${points.map((p) => p.lat.toFixed(4)).join(',')}&longitude=${points.map((p) => p.lng.toFixed(4)).join(',')}` +
+    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_gusts_10m_max&forecast_days=7&timezone=Europe%2FMadrid';
+  let data = await (await fetchRetry(url, {}, 2)).json();
+  if (!Array.isArray(data)) data = [data];
+  const out = data.map((d) => d.daily.time.map((date, i) => {
+    const code = d.daily.weather_code[i], pop = d.daily.precipitation_probability_max[i] ?? 0, gust = d.daily.wind_gusts_10m_max[i] ?? 0;
+    return {
+      date, code, pop, gust,
+      tmax: d.daily.temperature_2m_max[i], tmin: d.daily.temperature_2m_min[i],
+      // "Buen día para salir": sin tormenta ni nieve, poca probabilidad de lluvia y sin viento fuerte
+      good: code <= 3 && pop <= 30 && gust < 55,
+      ...weatherInfo(code),
+    };
+  }));
+  dailyCache.set(key, { t: Date.now(), data: out });
+  return out;
+}
 
 /**
  * Previsión horaria siguiendo la ruta: para cada hora de marcha, el tiempo en el punto
@@ -98,8 +129,7 @@ export async function routeWeather(pts, startDate) {
       rain: H.precipitation[best],
       wind: H.wind_speed_10m[best],
       gust: H.wind_gusts_10m[best],
-      icon: (WMO[code] || ['❔'])[0],
-      text: (WMO[code] || ['', '—'])[1],
+      ...weatherInfo(code),
     };
   });
 }

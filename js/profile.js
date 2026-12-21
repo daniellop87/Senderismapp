@@ -71,6 +71,12 @@ export class ElevationProfile {
     if (fromChart) this.onHover?.(i);
   }
 
+  /** Marcas sobre el perfil (p.ej. fotos): [{ dist }] */
+  setMarks(marks) {
+    this.marks = marks || [];
+    this.draw();
+  }
+
   setHighlight(h) {
     this.highlight = h;
     this.draw();
@@ -142,10 +148,12 @@ export class ElevationProfile {
         const match = pts.slice(i0 + 1, i1 + 1).some((p) => p[k] === this.highlight.value);
         col = match ? this.highlight.color : 'rgba(255,255,255,.06)';
       }
-      const grd = ctx.createLinearGradient(0, t, 0, t + h);
-      grd.addColorStop(0, col);
-      grd.addColorStop(1, col + '40');
-      ctx.fillStyle = this.highlight && col === 'rgba(255,255,255,.06)' ? col : grd;
+      if (col.startsWith('#')) {
+        const grd = ctx.createLinearGradient(0, t, 0, t + h);
+        grd.addColorStop(0, col);
+        grd.addColorStop(1, col + '40');
+        ctx.fillStyle = grd;
+      } else ctx.fillStyle = col;
       ctx.globalAlpha = 0.9;
       ctx.beginPath();
       ctx.moveTo(X(pts[i0].dist), t + h);
@@ -162,6 +170,19 @@ export class ElevationProfile {
     pts.forEach((p, k) => (k ? ctx.lineTo(X(p.dist), Y(p.eleS)) : ctx.moveTo(X(p.dist), Y(p.eleS))));
     ctx.stroke();
     ctx.shadowBlur = 0;
+
+    // Marcas (fotos)
+    for (const m of this.marks || []) {
+      if (m.dist == null || m.dist > total) continue;
+      const x = Math.round(X(m.dist)) + 0.5;
+      ctx.strokeStyle = 'rgba(228,235,230,.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x, t + 9); ctx.lineTo(x, t + h); ctx.stroke();
+      ctx.fillStyle = '#e4ebe6';
+      ctx.fillRect(x - 4, t, 8, 7);
+      ctx.fillStyle = '#0e1a14';
+      ctx.beginPath(); ctx.arc(x, t + 3.5, 2, 0, Math.PI * 2); ctx.fill();
+    }
 
     // Selección
     if (this.sel) {

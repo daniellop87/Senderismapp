@@ -35,6 +35,10 @@
       <symbol id="i-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></symbol>
       <symbol id="i-stop" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
       <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.5"/></symbol>
+      <symbol id="i-car" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 16v-4l2-5h12l2 5v4z"/><path d="M4 12h16"/><circle cx="7.5" cy="16.5" r="1.8"/><circle cx="16.5" cy="16.5" r="1.8"/></symbol>
+      <symbol id="i-boot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="4" r="1.8"/><path d="m9 21 2.5-6 2.5 2v4M11.5 15l1-6-3 1.5-1.5 3M12.5 9l2 3 3 1"/></symbol>
       <!-- Deportes -->
       <symbol id="s-hike" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20 9 8l4 6 3-4 6 10z"/><path d="m7.5 10.5 1.5 1 1.5-1"/></symbol>
       <symbol id="s-mountain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20 12 4l9 16z"/><path d="m9 10 3 2 3-2"/><path d="M12 4V1.5l3 1-3 1"/></symbol>
@@ -99,6 +103,7 @@
         </div>
 
         <div id="route-summary" hidden>
+          <div class="shape" id="shape"></div>
           <div class="stats">
             <div class="stat hero"><span class="v" id="st-dist">–</span><span class="l">Distancia</span></div>
             <div class="stat"><span class="v" id="st-time">–</span><span class="l">Duración</span></div>
@@ -108,6 +113,30 @@
             <div class="stat"><span class="v" id="st-min">–</span><span class="l">Alt. mín.</span></div>
           </div>
           <div class="difficulty" id="difficulty"></div>
+
+          <div class="breakdown" id="access-box">
+            <div class="bd-head"><h4>Cómo llegar</h4></div>
+            <p class="access-note" id="access-note" hidden></p>
+            <div class="access-form">
+              <input id="access-from" type="text" placeholder="Salgo desde… (pueblo, dirección)">
+              <button class="btn" id="btn-access-me" title="Desde mi ubicación"><svg><use href="#i-locate"/></svg></button>
+              <button class="btn primary" id="btn-access-go"><svg><use href="#i-car"/></svg> Calcular</button>
+            </div>
+            <div id="access-result"></div>
+          </div>
+
+          <div class="breakdown" id="photos-box">
+            <div class="bd-head">
+              <h4>Fotos del camino</h4>
+              <span class="small muted" id="photo-count"></span>
+            </div>
+            <div class="toolbar tight">
+              <label class="btn" for="photo-camera"><svg><use href="#i-camera"/></svg> Hacer foto</label>
+              <label class="btn" for="photo-files"><svg><use href="#i-image"/></svg> Añadir de la galería</label>
+            </div>
+            <div class="photo-grid" id="photo-grid"></div>
+            <p class="small muted" id="photo-hint">Cada foto queda en el punto de la ruta donde se hizo (por GPS o por los datos de la foto). Si no tiene ubicación, te pediré que toques el mapa.</p>
+          </div>
 
           <div class="breakdown">
             <div class="bd-head">
@@ -155,6 +184,7 @@
               <h4>Puntos de interés cerca</h4>
               <button class="link-btn" id="btn-pois">Buscar →</button>
             </div>
+            <div class="chips" id="poi-chips"></div>
             <ul id="poi-list" class="poi-list small"></ul>
           </div>
 
@@ -183,7 +213,16 @@
       <!-- EXPLORAR -->
       <section class="tab-page" id="tab-explore">
         <h4>Rutas clásicas de Cataluña</h4>
-        <div class="colorby-row" id="region-chips"></div>
+        <div class="filters">
+          <div class="filter"><span class="flabel">Zona</span><div class="chips" id="region-chips"></div></div>
+          <div class="filter"><span class="flabel">Qué hay en la ruta</span><div class="chips" id="feature-chips"></div></div>
+          <div class="filter"><span class="flabel">Tipo de recorrido</span><div class="chips" id="shape-chips"></div></div>
+          <div class="filter"><span class="flabel">Dificultad</span><div class="chips" id="level-chips"></div></div>
+          <div class="filter"><span class="flabel">Tiempo</span><div class="chips" id="day-chips"></div>
+            <label class="check"><input type="checkbox" id="good-weather"> Solo rutas con buen tiempo ese día</label>
+          </div>
+        </div>
+        <div class="catalog-count small muted" id="catalog-count"></div>
         <ul id="catalog-list" class="catalog-list"></ul>
         <p class="small muted">Selección propia de rutas clásicas. El trazado se calcula por los senderos de OpenStreetMap al abrirla; comprueba siempre el estado del camino y la meteo antes de salir.</p>
       </section>
@@ -218,6 +257,7 @@
         <div class="toolbar">
           <button class="btn primary grow" id="btn-rec-start"><svg><use href="#i-rec"/></svg> <span>Iniciar grabación</span></button>
           <button class="btn" id="btn-rec-pause" disabled><svg><use href="#i-pause"/></svg></button>
+          <label class="btn" for="photo-camera" title="Hacer foto"><svg><use href="#i-camera"/></svg></label>
           <button class="btn danger" id="btn-rec-stop" disabled><svg><use href="#i-stop"/></svg></button>
         </div>
         <p class="small muted" id="rec-status"></p>
@@ -259,11 +299,28 @@
       </div>
       <div class="nav-row">
         <button class="btn" id="btn-nav-follow">Seguir: Sí</button>
+        <label class="btn" for="photo-camera"><svg><use href="#i-camera"/></svg> Foto</label>
         <button class="btn primary" id="btn-nav-rec"><svg><use href="#i-rec"/></svg> <span>Grabar</span></button>
         <button class="btn danger" id="btn-nav-stop">Salir</button>
       </div>
     </section>
 
+    <input type="file" id="photo-camera" accept="image/*" capture="environment" hidden>
+    <input type="file" id="photo-files" accept="image/*" multiple hidden>
+    <div id="lightbox" hidden>
+      <figure>
+        <img id="lb-img" alt="Foto del camino">
+        <figcaption id="lb-info"></figcaption>
+      </figure>
+      <div class="lb-actions">
+        <button class="btn" id="lb-prev" title="Anterior">‹</button>
+        <button class="btn" id="lb-map">Ver en el mapa</button>
+        <button class="btn" id="lb-move">Recolocar</button>
+        <button class="btn danger" id="lb-del">Borrar</button>
+        <button class="btn" id="lb-next" title="Siguiente">›</button>
+        <button class="btn" id="lb-close">Cerrar</button>
+      </div>
+    </div>
     <div id="toast" role="status" aria-live="polite"></div>
     <div id="loading" hidden><div class="spinner"></div><span id="loading-text">Calculando ruta…</span></div>
   </div>
