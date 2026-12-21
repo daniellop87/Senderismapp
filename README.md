@@ -11,6 +11,8 @@ Web app (PWA, se instala en el móvil) para **planificar, seguir y grabar rutas 
 - Cada tramo puede ir **por caminos** o en **tramo libre** (línea recta, campo a través).
 - Perfiles de enrutado: Senderismo (montaña), Paseo, Más corta, BTT, Gravel y Cicloturismo.
 - **Hasta 4 rutas alternativas**, ruta **circular**, **ida y vuelta**, invertir, deshacer y rehacer (Ctrl+Z / Ctrl+Y).
+- **Ruta circular automática**: eliges la distancia (3–40 km) y la app genera una vuelta por senderos que empieza y acaba en el mismo punto (el primero de la ruta, tu posición o el centro del mapa). «Otra variante» propone otra dirección. Evita los tramos de ida y vuelta por el mismo camino.
+- **Menú del mapa** (mantén pulsado en el móvil o clic derecho): empezar aquí, añadir punto, ruta circular desde aquí, rutas cercanas, copiar coordenadas o cómo llegar en coche.
 
 **Explorar en el mapa**
 - Al abrir Explorar, el mapa muestra el trazado de todas las rutas del catálogo, coloreadas por dificultad. Los filtros se aplican también al mapa. Al tocar una ruta se abre su ficha con el botón «Abrir ruta».
@@ -39,17 +41,32 @@ Web app (PWA, se instala en el móvil) para **planificar, seguir y grabar rutas 
 - La línea del mapa se puede colorear por pendiente, tipo de vía, superficie o SAC.
 - **Perfil de elevación interactivo**, sincronizado con el mapa. Arrastra sobre el perfil para medir un tramo.
 - **Previsión del tiempo a lo largo de la ruta**: la hora y el punto por los que pasarás, a su altitud (Open-Meteo).
+- **Luz del día**: con la hora de salida calcula el amanecer, la puesta de sol y la hora de llegada, avisa si llegarías de noche o con poco margen e indica la **hora límite para salir**.
 - **Puntos de interés** junto a la ruta (fuentes, cimas, refugios, miradores, collados, cascadas…), con filtro por tipo (Overpass).
 
 **Navegación y grabación**
 - **Navegación** con GPS: distancia restante, hora de llegada, subida restante y **aviso con vibración si te sales de la ruta**.
+- **Avisos por voz** (opcionales): salir y volver a la ruta, cada kilómetro con lo que queda y la subida restante, y la llegada.
+- **Volver al inicio**: calcula el camino desde donde estás hasta el punto de salida (de la grabación o de la ruta) y te guía por él.
 - **Grabación de tracks** con pausa. Mantiene la pantalla encendida (Wake Lock) y conserva la grabación si se recarga la página.
 
 **Mapas y datos**
 - Capas base: OpenTopoMap, OpenStreetMap, CyclOSM, **IGN España (MTN)**, **ortofoto PNOA**, satélite Esri y mapa oscuro.
 - Capas superpuestas: rutas señalizadas de senderismo y BTT (Waymarked Trails) y sombreado del relieve.
 - **Mapas sin conexión**: descarga el pasillo de mapa alrededor de la ruta. La app entera funciona sin cobertura.
+- **Descargar la zona visible** del mapa para usarla sin conexión, además del pasillo de cada ruta.
 - Guardar rutas, importar y exportar **GPX**, y compartir un enlace con la ruta.
+- **Mis estadísticas**: rutas, kilómetros, desnivel acumulado, rutas grabadas, kilómetros por mes y la ruta más larga.
+
+**Uso en el móvil**
+- Panel inferior **deslizante**: arrástralo por el asa o por las pestañas a tres alturas (mínima, media, pantalla completa). Tocar el asa lo cambia de tamaño; deslizar hacia abajo lo oculta.
+- Botón para **instalar la app** cuando el navegador lo permite, y consejos la primera vez que se abre.
+
+**Actualización automática**
+- Cada push a `main` publica la app en GitHub Pages (workflow `.github/workflows/deploy.yml`) y escribe en `version.json` el commit de git.
+- La app compara esa versión con la suya al abrirse, cada 5 minutos y al volver a primer plano. Si hay una nueva, **se actualiza y se recarga sola**, conservando la ruta o pestaña que tenías abierta.
+- Si estás navegando o grabando no recarga: muestra un aviso «Nueva versión» y se actualiza cuando lo pulses o cuando la app pase a segundo plano.
+- En el pie del panel se ve la versión instalada y hay un botón «Buscar actualizaciones», que también avisa si en git hay cambios que aún se están publicando.
 
 ## Uso
 
@@ -59,6 +76,8 @@ Es una web estática sin compilación. Sírvela con cualquier servidor HTTP:
 python3 -m http.server 8080
 # abre http://localhost:8080
 ```
+
+Para publicar, basta con hacer push a `main`: el workflow sella la versión (`tools/stamp.sh`) y la publica en la rama `gh-pages`, que es la que sirve GitHub Pages.
 
 Para usar el GPS en el móvil hace falta **HTTPS**. Se puede publicar tal cual en GitHub Pages, Netlify, Cloudflare Pages, etc. Una vez abierta, “Añadir a pantalla de inicio” la instala como app.
 
@@ -80,6 +99,9 @@ Para usar el GPS en el móvil hace falta **HTTPS**. Se puede publicar tal cual e
 | `js/access.js` | Ruta en coche hasta el inicio (OSRM, BRouter de reserva) |
 | `js/osmroutes.js` | Rutas señalizadas de OpenStreetMap (Overpass) |
 | `js/catalog-tracks.js`, `js/polyline.js` | Trazados precalculados del catálogo para el mapa |
+| `js/update.js`, `js/version.js`, `version.json` | Detección de versiones nuevas y actualización automática |
+| `js/sun.js` | Amanecer y puesta de sol |
+| `.github/workflows/deploy.yml`, `tools/stamp.sh` | Publicación automática en GitHub Pages con la versión de git |
 
 ## Servicios usados
 

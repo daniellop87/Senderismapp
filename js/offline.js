@@ -31,11 +31,21 @@ export function tileUrl(template, z, x, y, subdomains = 'abc') {
   return template.replace('{s}', s).replace('{z}', z).replace('{x}', x).replace('{y}', y).replace('{r}', '');
 }
 
-export async function downloadTiles(layers, pts, onProgress, signal) {
-  const tiles = tilesForRoute(pts);
+/** Teselas de un rectángulo (zona visible del mapa). */
+export function tilesForBounds(b, { minZoom = 10, maxZoom = 15 } = {}) {
+  const out = [];
+  for (let z = minZoom; z <= maxZoom; z++) {
+    const x0 = lon2x(b.west, z), x1 = lon2x(b.east, z), y0 = lat2y(b.north, z), y1 = lat2y(b.south, z);
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) out.push([z, x, y]);
+  }
+  return out;
+}
+
+/** Descarga las teselas de una ruta (pts) o de una lista de teselas ya calculada (tiles). */
+export async function downloadTiles(layers, pts, onProgress, signal, tiles = tilesForRoute(pts)) {
   const urls = [];
   for (const L of layers) for (const [z, x, y] of tiles) if (z <= (L.maxNative || 17)) urls.push(tileUrl(L.url, z, x, y, L.subdomains));
-  if (urls.length > 6000) throw new Error(`La ruta es demasiado larga para descargarla (${urls.length} teselas).`);
+  if (urls.length > 6000) throw new Error(`Zona demasiado grande para descargarla (${urls.length} teselas). Acerca el mapa o descarga por rutas.`);
   const cache = await caches.open(TILE_CACHE);
   let done = 0, failed = 0, i = 0;
   const worker = async () => {

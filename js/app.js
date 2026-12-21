@@ -7,7 +7,9 @@ import * as store from './storage.js';
 import { searchPlaces, reverseName, routeWeather, poisAlongRoute, dailyForecast, POI_TYPES } from './services.js';
 import * as photos from './photos.js';
 import { driveRoute, currentPosition } from './access.js';
-import { downloadTiles, cacheInfo, clearTiles } from './offline.js';
+import { downloadTiles, tilesForBounds, cacheInfo, clearTiles } from './offline.js';
+import { initUpdater, checkForUpdate, applyPending, currentVersion } from './update.js';
+import { sunTimes } from './sun.js';
 import { Recorder } from './recorder.js';
 import { CATALOG, REGIONS, FEATURES, ACCESS, catalogWaypoints, catalogShape, carTarget } from './catalog.js';
 import { CATALOG_TRACKS } from './catalog-tracks.js';
@@ -633,6 +635,7 @@ function renderSummary() {
   $('#shape').innerHTML = shape ? `<span class="shape-badge ${shape.type}">${shapeIcon(shape.type)}${SHAPES[shape.type].label}</span><span class="small muted">${SHAPES[shape.type].text}${shape.type === 'lineal' ? ` El final está a ${formatDist(shape.gap)} del inicio.` : ''}</span>` : '';
   renderAccessNote();
   renderPhotos();
+  setTimeout(renderDaylight, 0);
   const d = s.difficulty;
   $('#difficulty').className = `difficulty ${d.level}`;
   $('#difficulty').innerHTML = `<b>${d.label}</b><span>${d.text}</span>`;
@@ -1863,11 +1866,110 @@ function switchTab(name) {
 }
 $$('.tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab)));
 function togglePanel() {
-  document.body.classList.toggle('panel-hidden');
+  const hide = !document.body.classList.contains('panel-hidden');
+  document.body.classList.toggle('panel-hidden', hide);
+  if (!hide && isMobile() && sheet.snap === 'peek') setSheet('mid');
   setTimeout(() => { map.invalidateSize(); profile.draw(); }, 280);
 }
 $('#btn-panel').onclick = togglePanel;
-if (window.innerWidth <= 760) document.body.classList.add('panel-hidden');
+
+// ---------- Panel inferior deslizante (móvil) ----------
+function isMobile() { return window.innerWidth <= 760; }
+const sheet = { snap: 'mid' };
+function sheetHeights() {
+  const vh = window.innerHeight;
+  const top = document.querySelector('.topbar, #topbar, header')?.getBoundingClientRect().bottom || 60;
+  return { peek: 118, mid: Math.round(vh * 0.56), full: Math.round(vh - top - 8) };
+}
+function applySheetHeight(h) { document.documentElement.style.setProperty('--sheet-h', `${h}px`); }
+function setSheet(snap) {
+  sheet.snap = snap;
+  applySheetHeight(sheetHeights()[snap]);
+  document.body.classList.toggle('sheet-peek', snap === 'peek');
+  setTimeout(() => { map.invalidateSize(); profile.draw(); }, 320);
+}
+(function initSheet() {
+  const panel = $('#panel');
+  const tabs = panel.querySelector('.tabs');
+  let drag = null; let justDragged = false;
+  const start = (y, page) => {
+    if (!isMobile()) return;
+    drag = { y0: y, h0: panel.getBoundingClientRect().height, moved: false, page, samples: [[performance.now(), y]] };
+  };
+  const move = (y, ev) => {
+    if (!drag) return;
+    const dy = y - drag.y0;
+    if (!drag.moved) {
+      if (Math.abs(dy) < 7) return;
+      // Desde el contenido solo se arrastra hacia abajo y estando arriba del todo
+      if (drag.page && (dy < 0 || drag.page.scrollTop > 0)) { drag = null; return; }
+      drag.moved = true;
+      document.body.classList.add('sheet-dragging');
+    }
+    if (ev && ev.cancelable) ev.preventDefault();
+    const H = sheetHeights();
+    applySheetHeight(Math.max(40, Math.min(H.full, drag.h0 - dy)));
+    drag.samples.push([performance.now(), y]);
+    if (drag.samples.length > 5) drag.samples.shift();
+  };
+  const end = () => {
+    if (!drag) return;
+    const d = drag; drag = null;
+    if (!d.moved) return;
+    document.body.classList.toggle('sheet-dragging', false);
+    justDragged = true; setTimeout(() => { justDragged = false; }, 60);
+    const h = panel.getBoundingClientRect().height;
+    const [t0, y0] = d.samples[0]; const [t1, y1] = d.samples[d.samples.length - 1];
+    const v = (y1 - y0) / Math.max(1, t1 - t0); // px/ms, positivo = hacia abajo
+    const H = sheetHeights();
+    const order = ['peek', 'mid', 'full'];
+    const nearest = (x) => order.reduce((a, b) => (Math.abs(H[b] - x) < Math.abs(H[a] - x) ? b : a));
+    let target;
+    if (Math.abs(v) > 0.5) {
+      // Gesto rápido: siguiente posición, desde donde se suelta, en la dirección del gesto
+      if (v > 0) target = [...order].reverse().find((k) => H[k] <= h + 20) || 'hide';
+      else target = order.find((k) => H[k] >= h - 20) || 'full';
+    } else if (h < H.peek * 0.7) target = 'hide';
+    else target = nearest(h);
+    if (target === 'hide') {
+      setSheet(sheet.snap === 'peek' ? 'mid' : sheet.snap);
+      document.body.classList.add('panel-hidden');
+    } else setSheet(target);
+  };
+
+  // Asa y pestañas: pointer events (ratón y táctil)
+  for (const el of [$('#sheet-grip'), tabs]) {
+    el.addEventListener('pointerdown', (e) => { if (e.button === 0) start(e.clientY, null); });
+  }
+  window.addEventListener('pointermove', (e) => { if (drag && !drag.page) move(e.clientY, e); });
+  window.addEventListener('pointerup', () => { if (drag && !drag.page) end(); });
+  window.addEventListener('pointercancel', () => { if (drag && !drag.page) end(); });
+  // Tras arrastrar desde una pestaña no se cambia de pestaña
+  tabs.addEventListener('click', (e) => { if (justDragged) { e.stopPropagation(); e.preventDefault(); } }, true);
+  // Tocar el asa alterna tamaños
+  $('#sheet-grip').addEventListener('click', () => {
+    if (justDragged) return;
+    setSheet(sheet.snap === 'mid' ? 'full' : 'mid');
+  });
+
+  // Contenido: deslizar hacia abajo estando arriba del todo baja el panel
+  $$('.tab-page').forEach((page) => {
+    page.addEventListener('touchstart', (e) => { if (e.touches.length === 1) start(e.touches[0].clientY, page); }, { passive: true });
+    page.addEventListener('touchmove', (e) => { if (drag && drag.page === page) move(e.touches[0].clientY, e); }, { passive: false });
+    page.addEventListener('touchend', () => { if (drag && drag.page) end(); });
+    page.addEventListener('touchcancel', () => { if (drag && drag.page) end(); });
+  });
+  // En tamaño mínimo, tocar el contenido sube el panel
+  panel.addEventListener('click', (e) => {
+    if (isMobile() && sheet.snap === 'peek' && e.target.closest('.tab-page, .panel-foot')) { e.preventDefault(); e.stopPropagation(); setSheet('mid'); }
+  }, true);
+
+  window.addEventListener('resize', debounce(() => {
+    if (isMobile()) setSheet(sheet.snap);
+    else document.documentElement.style.setProperty('--sheet-h', '56vh');
+  }, 150));
+  if (isMobile()) { document.body.classList.add('panel-hidden'); setSheet('mid'); }
+})();
 
 document.addEventListener('keydown', (e) => {
   if (e.target.matches('input, textarea, select')) return;
@@ -1901,9 +2003,384 @@ if (recorder.state === 'paused' && recorder.points.length) {
 
 loadPhotos();
 
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
+// ======================================================================
+// Actualización automática desde git (ver js/update.js y .github/workflows/deploy.yml)
+// ======================================================================
+const updateSafe = () => !nav.active && recorder.state !== 'recording' && !dlCtrl && !rtBusy && $('#lightbox').hidden !== false
+  && !document.activeElement?.matches?.('input:not([type=range]), textarea');
+$('#app-version').textContent = currentVersion();
+initUpdater({
+  isSafe: updateSafe,
+  beforeReload: () => {
+    // Al recargar se conserva lo que estabas viendo: el plan va en la URL; la ruta abierta y la pestaña, aquí
+    sessionStorage.setItem('restore', JSON.stringify({ savedId: state.mode === 'track' ? state.savedId : null, tab: $('.tab.active')?.dataset.tab, panelHidden: document.body.classList.contains('panel-hidden'), snap: sheet.snap }));
+  },
+  onStatus: (st, v) => {
+    if (st === 'updating') {
+      $('#update-bar').hidden = true;
+      toast(`Actualizando a la versión ${v.version}${v.message ? ` · ${v.message}` : ''}…`, 2500);
+    } else if (st === 'available') {
+      $('#update-text').textContent = `Nueva versión ${v.version}${v.message ? ` · ${v.message}` : ''}`;
+      $('#update-bar').hidden = false;
+    }
+  },
+});
+$('#btn-update-now').onclick = () => { $('#update-bar').hidden = true; applyPending(); };
+$('#btn-update-later').onclick = () => { $('#update-bar').hidden = true; };
+$('#btn-check-update').onclick = async () => {
+  const b = $('#btn-check-update');
+  b.textContent = 'Buscando…';
+  const r = await checkForUpdate({ manual: true });
+  b.textContent = 'Buscar actualizaciones';
+  if (r.text) toast(r.text, r.state === 'deploying' ? 7000 : 3500);
+};
+(function restoreAfterUpdate() {
+  const raw = sessionStorage.getItem('restore');
+  if (!raw) return;
+  sessionStorage.removeItem('restore');
+  try {
+    const r = JSON.parse(raw);
+    if (r.savedId && !location.hash && store.getRoute(r.savedId)) openSaved(r.savedId);
+    if (r.tab) switchTab(r.tab);
+    if (r.snap && isMobile()) setSheet(r.snap);
+    document.body.classList.toggle('panel-hidden', !!r.panelHidden);
+    toast(`App actualizada a la versión ${currentVersion()} ✓`, 3000);
+  } catch { /* nada que restaurar */ }
+})();
+
+// ======================================================================
+// Instalar como app (PWA)
+// ======================================================================
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('#btn-install').hidden = false; });
+window.addEventListener('appinstalled', () => { $('#btn-install').hidden = true; toast('App instalada ✓'); });
+$('#btn-install').onclick = async () => {
+  if (!installEvt) return;
+  installEvt.prompt();
+  await installEvt.userChoice.catch(() => null);
+  installEvt = null;
+  $('#btn-install').hidden = true;
+};
+
+// ======================================================================
+// Ruta circular automática: una vuelta de la distancia elegida que empieza y acaba en el mismo punto
+// ======================================================================
+let rtBusy = false, rtSeed = 0;
+const offsetLL = (p, distM, bearingDeg) => {
+  const R = 6371000, br = (bearingDeg * Math.PI) / 180, la = (p.lat * Math.PI) / 180, lo = (p.lng * Math.PI) / 180, d = distM / R;
+  const la2 = Math.asin(Math.sin(la) * Math.cos(d) + Math.cos(la) * Math.sin(d) * Math.cos(br));
+  const lo2 = lo + Math.atan2(Math.sin(br) * Math.sin(d) * Math.cos(la), Math.cos(d) - Math.sin(la) * Math.sin(la2));
+  return { lat: (la2 * 180) / Math.PI, lng: (lo2 * 180) / Math.PI };
+};
+const segLength = (seg) => seg.points.reduce((a, p, i, arr) => (i ? a + haversine([arr[i - 1].lat, arr[i - 1].lon], [p.lat, p.lon]) : 0), 0);
+function spurAt(inSeg, outSeg) {
+  const a = inSeg.points.slice(-400), b = outSeg.points;
+  let k = 0, len = 0;
+  while (k < b.length - 1 && k < 400) {
+    const q = b[k + 1];
+    let near = Infinity;
+    for (const p of a) { const d = haversine([p.lat, p.lon], [q.lat, q.lon]); if (d < near) near = d; if (near < 12) break; }
+    if (near >= 12) break;
+    len += haversine([b[k].lat, b[k].lon], [q.lat, q.lon]);
+    k++;
+  }
+  return len > 40 ? { point: { lat: b[k].lat, lng: b[k].lon }, len } : null;
 }
+$('#rt-km').oninput = () => { $('#rt-km-v').textContent = `${$('#rt-km').value} km`; };
+async function roundTripStart() {
+  if ($('#rt-from').value === 'gps') {
+    if (lastFix) return { lat: lastFix.lat, lng: lastFix.lon };
+    toast('Buscando tu posición…');
+    const p = await currentPosition();
+    return { lat: p.lat, lng: p.lon ?? p.lng };
+  }
+  if (state.mode === 'plan' && state.waypoints.length) return { ...state.waypoints[0] };
+  const c = map.getCenter();
+  return { lat: c.lat, lng: c.lng };
+}
+async function generateRoundTrip(again = false) {
+  if (rtBusy) return;
+  if (!ensurePlanMode()) return;
+  rtBusy = true;
+  const btn = $('#btn-rt');
+  btn.disabled = true;
+  try {
+    const start = await roundTripStart();
+    if (again) rtSeed++;
+    const target = +$('#rt-km').value * 1000;
+    const sport = sportById(state.sport);
+    let best = null;
+    let radius = target / (2 * Math.PI) / 1.3; // los senderos dan más vueltas que un círculo
+    loading(true, 'Buscando una vuelta por senderos…');
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const bearing = (rtSeed * 137.5 + attempt * 61) % 360; // ángulo áureo: variantes bien repartidas
+      const center = offsetLL(start, radius, bearing);
+      const n = target > 15000 ? 4 : 3;
+      const ring = Array.from({ length: n }, (_, k) => offsetLL(center, radius, bearing + 180 + (360 / (n + 1)) * (k + 1)));
+      const wps = [start, ...ring, start];
+      let total = 0, free = 0;
+      const segs = [];
+      for (let i = 0; i < wps.length - 1; i++) {
+        const seg = await routeSegment(wps[i], wps[i + 1], { profile: sport.profile, alt: 0 });
+        const len = segLength(seg);
+        segs.push(seg);
+        total += len;
+        if (seg.free) free += len;
+      }
+      // Quitar los «culs-de-sac»: si se llega a un punto y se vuelve por el mismo camino, el punto se lleva
+      // a donde se separan la ida y la vuelta (y se descuenta ese tramo repetido)
+      for (let i = 1; i < wps.length - 1; i++) {
+        const sp = spurAt(segs[i - 1], segs[i]);
+        if (sp) { wps[i] = sp.point; total -= sp.len * 2; }
+      }
+      const score = Math.abs(total - target) / target + (free / Math.max(1, total)) * 2;
+      if (!best || score < best.score) best = { wps, total, score };
+      if (score < 0.12) break;
+      if (free / total > 0.3) { rtSeed++; continue; } // zona sin caminos: probar en otra dirección
+      radius *= Math.max(0.5, Math.min(1.8, target / total)); // corregir el tamaño de la vuelta
+    }
+    pushHistory();
+    state.waypoints = best.wps.map((w, i) => ({ lat: w.lat, lng: w.lng, name: i === 0 || i === best.wps.length - 1 ? w.name || null : null }));
+    state.segModes = best.wps.slice(1).map(() => 'route');
+    state.alt = 0;
+    nameWaypoint(0);
+    refreshAll();
+    $('#btn-rt-again').hidden = false;
+    map.fitBounds(L.latLngBounds(best.wps.map((w) => [w.lat, w.lng])).pad(0.3));
+    toast(`Vuelta de ${formatDist(best.total)} generada. Arrastra los puntos para ajustarla.`, 4000);
+  } catch (e) {
+    toast(`No se pudo generar la vuelta: ${e.message}`, 5000);
+  } finally {
+    loading(false);
+    rtBusy = false;
+    btn.disabled = false;
+  }
+}
+$('#btn-rt').onclick = () => generateRoundTrip(false);
+$('#btn-rt-again').onclick = () => generateRoundTrip(true);
+
+// ======================================================================
+// Luz del día: ¿llegas antes de que anochezca?
+// ======================================================================
+const hhmm = (d) => d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+function renderDaylight() {
+  const box = $('#daylight');
+  const pts = state.track, s = state.stats;
+  const start = new Date($('#weather-date').value);
+  if (!s || pts.length < 2 || isNaN(start)) { box.hidden = true; return; }
+  const sun = sunTimes(start, pts[0].lat, pts[0].lon);
+  if (!sun.sunset) { box.hidden = true; return; }
+  const dur = (s.time || 0) * 1000;
+  const arrive = new Date(start.getTime() + dur);
+  const margin = (sun.sunset - arrive) / 60000;
+  const latest = new Date(sun.sunset.getTime() - dur - 30 * 60000);
+  let cls = 'ok', msg;
+  if (start < sun.sunrise) { cls = 'warn'; msg = `Sales antes del amanecer (${hhmm(sun.sunrise)}): lleva frontal.`; }
+  else if (margin < 0) { cls = 'bad'; msg = `Llegarías ${formatDuration(-margin * 60)} después de la puesta de sol. Sal antes de las ${hhmm(latest)}.`; }
+  else if (margin < 45) { cls = 'warn'; msg = `Margen justo: llegas ${Math.round(margin)} min antes de que anochezca.`; }
+  else msg = `Llegas con luz, ${formatDuration(margin * 60)} antes de la puesta de sol.`;
+  box.className = `daylight small ${cls}`;
+  box.innerHTML = `<div class="dl-row"><svg><use href="#i-sun"/></svg><span>Amanecer <b>${hhmm(sun.sunrise)}</b></span><span>Ocaso <b>${hhmm(sun.sunset)}</b></span><span>Llegada <b>${hhmm(arrive)}</b></span></div>
+    <div class="dl-msg">${msg}${cls !== 'bad' && latest > start ? ` <span class="muted">Hora límite para salir: ${hhmm(latest)}.</span>` : ''}</div>`;
+  box.hidden = false;
+}
+$('#weather-date').addEventListener('change', renderDaylight);
+
+// ======================================================================
+// Avisos por voz durante la navegación y vuelta al inicio
+// ======================================================================
+const voice = { on: !!store.getPrefs().voice, lastKm: 0 };
+function speak(text) {
+  if (!voice.on || !('speechSynthesis' in window)) return;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'es-ES';
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+function renderVoiceBtn() {
+  $('#btn-nav-voice').classList.toggle('active', voice.on);
+  $('#btn-nav-voice span').textContent = voice.on ? 'Voz: Sí' : 'Voz: No';
+}
+renderVoiceBtn();
+$('#btn-nav-voice').onclick = () => {
+  voice.on = !voice.on;
+  store.setPrefs({ voice: voice.on });
+  renderVoiceBtn();
+  speak('Avisos por voz activados');
+};
+// Anuncios: salir/volver a la ruta, cada kilómetro y llegada (se engancha a la actualización de la navegación)
+const navUpdateBase = navUpdate;
+navUpdate = function (fix) {
+  const wasOff = nav.offAlerted, wasArrived = nav.arrived;
+  navUpdateBase(fix);
+  if (!voice.on) return;
+  const pts = state.track;
+  const done = pts[nav.lastIdx]?.dist || 0;
+  const left = pts[pts.length - 1].dist - done;
+  if (nav.offAlerted && !wasOff) speak(`Te has salido de la ruta. Estás a ${Math.round(nearestIndex(pts, fix.lat, fix.lon).dist)} metros.`);
+  else if (!nav.offAlerted && wasOff) speak('Has vuelto a la ruta.');
+  if (nav.arrived && !wasArrived) speak('Has llegado al destino.');
+  const km = Math.floor(done / 1000);
+  if (km > voice.lastKm && left > 300) {
+    voice.lastKm = km;
+    const { up } = ascentDescent(pts, nav.lastIdx, pts.length - 1);
+    speak(`${km} kilómetro${km > 1 ? 's' : ''}. Quedan ${(left / 1000).toFixed(1).replace('.', ',')} kilómetros${up > 30 ? ` y ${Math.round(up)} metros de subida` : ''}.`);
+  }
+};
+const startNavBase = startNav;
+$('#btn-navigate').onclick = () => { voice.lastKm = 0; startNavBase(); if (nav.active) speak('Navegación iniciada.'); };
+
+async function routeHome() {
+  const target = recorder.points.length ? { lat: recorder.points[0].lat, lng: recorder.points[0].lon }
+    : state.track.length ? { lat: state.track[0].lat, lng: state.track[0].lon } : null;
+  if (!target) return toast('No hay un punto de inicio: graba o abre una ruta primero');
+  let here = lastFix ? { lat: lastFix.lat, lng: lastFix.lon } : null;
+  try {
+    if (!here) { toast('Buscando tu posición…'); const p = await currentPosition(); here = { lat: p.lat, lng: p.lon ?? p.lng }; }
+  } catch (e) { return toast(`Sin posición GPS: ${e.message}`, 4000); }
+  if (haversine([here.lat, here.lng], [target.lat, target.lng]) < 40) return toast('Ya estás en el punto de inicio');
+  if (nav.active) stopNav();
+  // La grabación sigue en marcha: solo se planifica el camino de vuelta y se navega por él
+  Object.assign(state, { mode: 'plan', track: [], stats: null, savedId: null, catalogId: null, osmRoute: null, name: '' });
+  clearAccess();
+  pushHistory();
+  state.waypoints = [{ ...here, name: 'Aquí' }, { ...target, name: 'Inicio' }];
+  state.segModes = ['route'];
+  refreshAll();
+  toast('Calculando el camino de vuelta…');
+  const wait = () => new Promise((r) => setTimeout(r, 300));
+  for (let i = 0; i < 60 && (!state.stats || state.track.length < 2); i++) await wait();
+  if (state.track.length > 1) {
+    startNavBase();
+    speak(`Camino de vuelta al inicio: ${(state.stats.distance / 1000).toFixed(1).replace('.', ',')} kilómetros.`);
+  }
+}
+$('#btn-nav-home').onclick = routeHome;
+$('#btn-rec-home').onclick = routeHome;
+
+// ======================================================================
+// Mis estadísticas
+// ======================================================================
+function renderMyStats() {
+  const list = store.listRoutes();
+  const box = $('#my-stats');
+  if (!list.length) { box.hidden = true; return; }
+  const sum = (f) => list.reduce((a, r) => a + (f(r) || 0), 0);
+  const rec = list.filter((r) => r.recorded);
+  const km = sum((r) => r.stats?.distance) / 1000, up = sum((r) => r.stats?.up);
+  // Últimos 6 meses por fecha de la ruta (km)
+  const now = new Date();
+  const months = Array.from({ length: 6 }, (_, i) => new Date(now.getFullYear(), now.getMonth() - 5 + i, 1));
+  const perMonth = months.map((m) => list.filter((r) => { const d = new Date(r.recordedAt || r.updated); return d.getFullYear() === m.getFullYear() && d.getMonth() === m.getMonth(); })
+    .reduce((a, r) => a + (r.stats?.distance || 0) / 1000, 0));
+  const max = Math.max(1, ...perMonth);
+  const longest = list.reduce((a, r) => ((r.stats?.distance || 0) > (a?.stats?.distance || 0) ? r : a), null);
+  box.innerHTML = `
+    <div class="ms-grid">
+      <div><b>${list.length}</b><span>rutas</span></div>
+      <div><b>${km.toFixed(km < 100 ? 1 : 0).replace('.', ',')}</b><span>km</span></div>
+      <div><b>${Math.round(up).toLocaleString('es-ES')}</b><span>m de desnivel</span></div>
+      <div><b>${rec.length}</b><span>grabadas</span></div>
+    </div>
+    <div class="ms-bars" aria-label="Kilómetros por mes">
+      ${perMonth.map((v, i) => `<div class="bar" title="${v.toFixed(1)} km"><i style="height:${Math.max(2, (v / max) * 100)}%"></i><span>${months[i].toLocaleDateString('es-ES', { month: 'short' }).replace('.', '')}</span></div>`).join('')}
+    </div>
+    ${longest ? `<p class="small muted">La más larga: <b>${escapeHtml(longest.name)}</b> · ${formatDist(longest.stats?.distance)} · ↑${formatElev(longest.stats?.up)}</p>` : ''}`;
+  box.hidden = false;
+}
+const renderSavedBase = renderSaved;
+renderSaved = function () { renderSavedBase(); renderMyStats(); };
+
+// ======================================================================
+// Mapa sin conexión de la zona visible
+// ======================================================================
+$('#btn-offline-area').onclick = async () => {
+  if (dlCtrl) { dlCtrl.abort(); return; }
+  if (!('caches' in window)) return toast('Este navegador no permite mapas sin conexión');
+  const b = map.getBounds();
+  const z = map.getZoom();
+  if (z < 10) return toast('Acerca más el mapa (zona demasiado grande)');
+  const tiles = tilesForBounds({ west: b.getWest(), east: b.getEast(), north: b.getNorth(), south: b.getSouth() }, { minZoom: Math.max(8, z - 3), maxZoom: Math.min(16, Math.max(15, z + 2)) });
+  const layers = [BASES[currentBase]];
+  if (map.hasLayer(overlayLayers.trails)) layers.push({ ...OVERLAYS.trails, subdomains: 'a', maxNative: 17 });
+  dlCtrl = new AbortController();
+  const span = $('#btn-offline-area span');
+  try {
+    const r = await downloadTiles(layers, null, (d, t) => (span.textContent = `${Math.round((d / t) * 100)} % · cancelar`), dlCtrl.signal, tiles);
+    toast(dlCtrl.signal.aborted ? 'Descarga cancelada' : `Zona descargada (${r.total} teselas${r.failed ? `, ${r.failed} fallidas` : ''}) ✓`, 4000);
+  } catch (e) {
+    toast(e.message, 5000);
+  } finally {
+    dlCtrl = null;
+    span.textContent = 'Descargar zona visible';
+    updateOfflineInfo();
+  }
+};
+
+// ======================================================================
+// Menú del mapa (pulsación larga en el móvil, clic derecho en el ordenador)
+// ======================================================================
+const ctxMenu = L.popup({ className: 'ctx-popup', closeButton: false, offset: [0, -4], autoPanPadding: [20, 80] });
+map.on('contextmenu', (e) => {
+  if (nav.active) return;
+  const ll = e.latlng;
+  const items = [
+    ['start', 'Empezar la ruta aquí'],
+    ['add', state.waypoints.length ? 'Añadir punto aquí' : 'Poner el inicio aquí'],
+    ['loop', 'Ruta circular desde aquí'],
+    ['near', 'Rutas de senderismo cercanas'],
+    ['copy', `Copiar ${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}`],
+    ['gmaps', 'Cómo llegar en coche'],
+  ];
+  ctxMenu.setLatLng(ll).setContent(`<div class="ctx-menu">${items.map(([k, t]) => `<button data-k="${k}">${t}</button>`).join('')}</div>`).openOn(map);
+  navigator.vibrate?.(15);
+  ctxMenu.getElement().querySelector('.ctx-menu').onclick = async (ev) => {
+    const k = ev.target.closest('button')?.dataset.k;
+    if (!k) return;
+    map.closePopup(ctxMenu);
+    if (k === 'start') {
+      if (!ensurePlanMode()) return;
+      if (exploring) switchTab('plan');
+      if (state.waypoints.length) { pushHistory(); state.waypoints[0] = { lat: ll.lat, lng: ll.lng, name: null }; nameWaypoint(0); refreshAll(); }
+      else addWaypoint(ll);
+    } else if (k === 'add') {
+      if (exploring) switchTab('plan');
+      addWaypoint(ll);
+    } else if (k === 'loop') {
+      if (exploring) switchTab('plan');
+      if (!ensurePlanMode()) return;
+      pushHistory();
+      state.waypoints = [{ lat: ll.lat, lng: ll.lng, name: null }];
+      state.segModes = [];
+      refreshAll();
+      $('#roundtrip').open = true;
+      $('#rt-from').value = 'auto';
+      if (document.body.classList.contains('panel-hidden')) togglePanel();
+      generateRoundTrip(false);
+    } else if (k === 'near') {
+      if (!exploring) switchTab('explore');
+      showNear(ll);
+    } else if (k === 'copy') {
+      try { await navigator.clipboard.writeText(`${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}`); toast('Coordenadas copiadas'); } catch { toast(`${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}`, 6000); }
+    } else if (k === 'gmaps') {
+      window.open(`https://www.google.com/maps/dir/?api=1&destination=${ll.lat.toFixed(5)},${ll.lng.toFixed(5)}&travelmode=driving`, '_blank', 'noopener');
+    }
+  };
+});
+
+// ======================================================================
+// Primeros pasos (solo la primera vez)
+// ======================================================================
+if (!store.getPrefs().onboarded && !location.hash) {
+  const tips = [
+    'Toca el mapa para poner el inicio y el destino: la ruta se ajusta sola a los senderos.',
+    'Mantén pulsado el mapa para más opciones, como generar una ruta circular desde ese punto.',
+    'En «Explorar» toca el mapa para ver las rutas señalizadas de la zona.',
+  ];
+  tips.forEach((t, i) => setTimeout(() => toast(t, 5200), 1500 + i * 5600));
+  store.setPrefs({ onboarded: true });
+}
+
 
 // Exponer para depuración
 window.senderismapp = { state, map };

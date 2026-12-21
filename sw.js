@@ -1,5 +1,8 @@
 // Service worker: la app funciona sin conexión y cachea las teselas de mapa ya vistas/descargadas.
-const APP_CACHE = 'senderismapp-app-v6';
+// VERSION la sustituye el despliegue automático por el commit de git: cada versión nueva cambia este fichero,
+// el navegador instala el service worker nuevo y la app se recarga sola (ver js/update.js).
+const VERSION = 'dev';
+const APP_CACHE = `senderismapp-app-${VERSION}`;
 const TILE_CACHE = 'senderismapp-tiles-v1';
 const APP_FILES = [
   './',
@@ -21,6 +24,9 @@ const APP_FILES = [
   'js/catalog-tracks.js',
   'js/polyline.js',
   'js/osmroutes.js',
+  'js/version.js',
+  'js/update.js',
+  'js/sun.js',
   'vendor/leaflet/leaflet.js',
   'vendor/leaflet/leaflet.css',
   'icons/icon.svg',
@@ -32,7 +38,7 @@ const TILE_HOSTS = /tile\.opentopomap\.org|tile\.openstreetmap\.org|arcgisonline
 const MAX_TILES = 8000;
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(APP_CACHE).then((c) => c.addAll(APP_FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(APP_CACHE).then((c) => c.addAll(APP_FILES.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -79,9 +85,10 @@ self.addEventListener('fetch', (e) => {
   // Ficheros de la app: red primero (para recibir actualizaciones), caché si no hay conexión
   if (url.origin === self.location.origin) {
     e.respondWith(
-      fetch(req)
+      // no-cache: se revalida siempre con el servidor (evita la caché HTTP de 10 min de GitHub Pages)
+      fetch(req.mode === 'navigate' ? url.href : req, { cache: url.pathname.endsWith('version.json') ? 'no-store' : 'no-cache' })
         .then((res) => {
-          if (res.ok) caches.open(APP_CACHE).then((c) => c.put(req, res.clone()));
+          if (res.ok && !url.pathname.endsWith('version.json')) caches.open(APP_CACHE).then((c) => c.put(req, res.clone()));
           return res;
         })
         .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('index.html'))),

@@ -1,0 +1,35 @@
+# Publica la app en GitHub Pages (rama gh-pages) en cada push a main.
+# Sella la versión con el commit para que las apps abiertas detecten la actualización y se actualicen solas.
+name: Publicar en GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Sellar versión
+        run: bash tools/stamp.sh
+
+      - name: Publicar en gh-pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan gh-pages-deploy
+          git add -A
+          git commit -q -m "Publicar ${GITHUB_SHA::7}"
+          git push -f origin HEAD:gh-pages
