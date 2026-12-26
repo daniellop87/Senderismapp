@@ -2748,6 +2748,8 @@ $('#btn-area').onclick = async () => {
 // App Android: aviso de versión nueva (la web se actualiza sola)
 // ======================================================================
 if (isNative()) {
+  // En la web lo registra update.js; aquí hace falta igual, porque guarda los mapas descargados
+  navigator.serviceWorker?.register('sw.js').catch((e) => console.error(e));
   $('#btn-check-update').onclick = async () => {
     try {
       const v = await (await fetch(`${PUBLIC_URL}version.json?t=${Date.now()}`, { cache: 'no-store' })).json();
