@@ -3,7 +3,7 @@ const { execSync } = require('child_process');
 const sh = (c) => execSync(c, { encoding: 'utf8' }).trim();
 const adb = (c) => sh(`adb ${c}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const PKG = 'com.danielopez.senderismapp';
+const PKG = 'io.github.daniellop87.senderismapp';
 (async () => {
   adb(`install -r -g ${__dirname}/senderismapp.apk`);
   adb('shell settings put global stay_on_while_plugged_in 0');
