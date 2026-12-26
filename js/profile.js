@@ -100,6 +100,8 @@ export class ElevationProfile {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
+    const css = getComputedStyle(document.documentElement);
+    const [cText, cLine, cGrid] = ['--dim', '--fg', '--line'].map((v) => css.getPropertyValue(v).trim());
     const pts = this.pts;
     if (pts.length < 2) return;
 
@@ -117,8 +119,8 @@ export class ElevationProfile {
 
     // Rejilla
     ctx.font = '10px Inter, system-ui, sans-serif';
-    ctx.fillStyle = '#5f7366';
-    ctx.strokeStyle = 'rgba(255,255,255,.05)';
+    ctx.fillStyle = cText;
+    ctx.strokeStyle = cGrid;
     ctx.lineWidth = 1;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
@@ -164,7 +166,7 @@ export class ElevationProfile {
       i0 = i1;
     }
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = '#e4ebe6';
+    ctx.strokeStyle = cLine;
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     pts.forEach((p, k) => (k ? ctx.lineTo(X(p.dist), Y(p.eleS)) : ctx.moveTo(X(p.dist), Y(p.eleS))));
@@ -178,7 +180,7 @@ export class ElevationProfile {
       ctx.strokeStyle = 'rgba(228,235,230,.55)';
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x, t + 9); ctx.lineTo(x, t + h); ctx.stroke();
-      ctx.fillStyle = '#e4ebe6';
+      ctx.fillStyle = cLine;
       ctx.fillRect(x - 4, t, 8, 7);
       ctx.fillStyle = '#0e1a14';
       ctx.beginPath(); ctx.arc(x, t + 3.5, 2, 0, Math.PI * 2); ctx.fill();
@@ -202,7 +204,7 @@ export class ElevationProfile {
       ctx.strokeStyle = 'rgba(228,235,230,.5)';
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x, t); ctx.lineTo(x, t + h); ctx.stroke();
-      ctx.fillStyle = '#e4ebe6';
+      ctx.fillStyle = cLine;
       ctx.strokeStyle = '#0e1a14';
       ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();

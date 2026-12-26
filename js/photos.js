@@ -123,3 +123,5 @@ function parseTiff(v, t) {
   }
   return out;
 }
+
+export const allPhotos = () => tx('readonly', (s) => s.getAll());

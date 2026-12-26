@@ -143,10 +143,21 @@ export function computeStats(pts, sport, fitness) {
   return { distance: total, up, down, max: isFinite(max) ? max : null, min: isFinite(min) ? min : null, time, breakdown, maxSac, difficulty: difficulty(total, up, maxSac, sport) };
 }
 
+/**
+ * Dificultad física a pie. El desnivel manda: una subida de más de 300 m ya no es un paseo aunque sea corta,
+ * y a partir de 800 m la salida es exigente.
+ */
+export function footLevel(km, up) {
+  const effort = km + up / 100;
+  if (effort >= 20 || up >= 800) return 'hard';
+  return effort < 10 && up <= 300 ? 'easy' : 'moderate';
+}
+
 function difficulty(dist, up, maxSac, sport) {
   // "Kilómetros esfuerzo": km + desnivel/100 (a pie) | km/3 + desnivel/100 (bici)
   const effort = sport.foot ? dist / 1000 + up / 100 : dist / 3000 + up / 100;
   let level = effort < 10 ? 'easy' : effort < 22 ? 'moderate' : 'hard';
+  if (sport.foot) level = footLevel(dist / 1000, up);
   if (maxSac === 'T3' && level === 'easy') level = 'moderate';
   if (maxSac && maxSac >= 'T4') level = 'expert';
   const labels = { easy: 'Fácil', moderate: 'Moderada', hard: 'Difícil', expert: 'Experto' };
@@ -157,6 +168,19 @@ function difficulty(dist, up, maxSac, sport) {
     expert: 'Tramos alpinos: paso seguro, sin vértigo y experiencia en montaña.',
   };
   return { level, label: labels[level], text: texts[level], effort };
+}
+
+/** Parte de la traza (0-1) que pisa un camino ya andado, sin contar los alrededores del inicio. */
+export function repeatedShare(pts, step = 40, near = 20) {
+  const total = pts[pts.length - 1].dist;
+  const s = [];
+  for (const p of pts) if (!s.length || p.dist - s[s.length - 1].dist >= step) s.push(p);
+  let rep = 0;
+  for (const p of s) {
+    if (s.some((q) => Math.abs(q.dist - p.dist) > 250 && Math.min(p.dist, q.dist) + total - Math.max(p.dist, q.dist) > 250
+      && Math.abs(q.lat - p.lat) < 0.0005 && haversine([p.lat, p.lon], [q.lat, q.lon]) < near)) rep++;
+  }
+  return s.length ? rep / s.length : 0;
 }
 
 /** Busca el índice de la traza más cercano a un punto (lat, lon). */

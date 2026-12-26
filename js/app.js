@@ -1,10 +1,10 @@
 // Senderismapp: planificador, navegador y grabador de rutas de senderismo
-import { SPORTS, sportById, sportIcon, routeSegment, WAYTYPES, SURFACES, SAC, fillElevation } from './router.js';
-import { buildTrack, finalizeTrack, computeStats, nearestIndex, ascentDescent, routeShape, SHAPES } from './track.js';
+import { SPORTS, sportById, sportIcon, routeSegment, routeVia, seedSegment, WAYTYPES, SURFACES, SAC, fillElevation } from './router.js';
+import { buildTrack, finalizeTrack, computeStats, nearestIndex, ascentDescent, repeatedShare, routeShape, SHAPES } from './track.js';
 import { ElevationProfile, gradeColor } from './profile.js';
 import { toGPX, parseGPX } from './gpx.js';
 import * as store from './storage.js';
-import { searchPlaces, reverseName, routeWeather, poisAlongRoute, dailyForecast, POI_TYPES } from './services.js';
+import { searchPlaces, reverseName, routeWeather, poisAlongRoute, dailyForecast, POI_TYPES, weatherAlerts, areaPhotos } from './services.js';
 import * as photos from './photos.js';
 import { driveRoute, currentPosition } from './access.js';
 import { downloadTiles, tilesForBounds, cacheInfo, clearTiles } from './offline.js';
@@ -13,7 +13,10 @@ import { sunTimes } from './sun.js';
 import { Recorder } from './recorder.js';
 import { CATALOG, REGIONS, FEATURES, ACCESS, catalogWaypoints, catalogShape, carTarget } from './catalog.js';
 import { CATALOG_TRACKS } from './catalog-tracks.js';
-import { decode } from './polyline.js';
+import { decode, encode, simplify } from './polyline.js';
+import { turnsOf, nextTurn } from './turns.js';
+import { createBackup, restoreBackup } from './backup.js';
+import { isNative, PUBLIC_URL, publicBase, shareText, saveFile, canSpeak, say } from './native.js';
 import * as osm from './osmroutes.js';
 import {
   toast, loading, formatDist, formatDuration, formatElev, debounce, escapeHtml, downloadFile, slugify, projectOnSegment, haversine,
@@ -65,7 +68,16 @@ const prefs = store.getPrefs();
 const map = L.map('map', { zoomControl: true, preferCanvas: true, maxZoom: 19, worldCopyJump: true });
 map.zoomControl.setPosition('topright');
 L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
-map.setView(prefs.view?.center || [40.8, -3.95], prefs.view?.zoom || 11);
+const CATALONIA = [[41.75, 1.75], 8];
+map.setView(prefs.view?.center || CATALONIA[0], prefs.view?.zoom || CATALONIA[1]);
+if (!prefs.view && !location.hash) {
+  // Primera vez: si el permiso ya está dado, empezar donde estás; si no, no se pide nada
+  navigator.permissions?.query({ name: 'geolocation' }).then(async (r) => {
+    if (r.state !== 'granted') return;
+    const p = await currentPosition();
+    if (!state.waypoints.length && !state.track.length) map.setView([p.lat, p.lng], 12);
+  }).catch(() => {});
+}
 
 const baseLayers = {};
 for (const [k, b] of Object.entries(BASES)) {
@@ -87,22 +99,30 @@ function renderLayersMenu() {
     '<h4>Capas</h4>' +
     Object.entries(OVERLAYS).map(([k, o]) => `<label><input type="checkbox" value="${k}" ${map.hasLayer(overlayLayers[k]) ? 'checked' : ''}> ${o.name}</label>`).join('') +
     `<label><input type="checkbox" id="chk-pois" ${poiLayer && map.hasLayer(poiLayer) ? 'checked' : ''}> Puntos de interés de la ruta</label>` +
-    `<h4>Estilo</h4><label><input type="checkbox" id="chk-dim" ${document.body.classList.contains('dim-map') ? 'checked' : ''}> Atenuar mapa (modo noche)</label>`;
+    `<h4>Estilo</h4><label><input type="checkbox" id="chk-dim" ${document.body.classList.contains('dim-map') ? 'checked' : ''}> Atenuar mapa (modo noche)</label>` +
+    `<label><input type="checkbox" id="chk-light" ${document.documentElement.dataset.theme === 'light' ? 'checked' : ''}> Tema claro (para pleno sol)</label>`;
   m.querySelectorAll('input[name=base]').forEach((i) => i.addEventListener('change', () => {
     map.removeLayer(baseLayers[currentBase]);
     currentBase = i.value;
     baseLayers[currentBase].addTo(map).bringToBack();
     store.setPrefs({ base: currentBase });
   }));
+  m.querySelector('#chk-light').addEventListener('change', (e) => setTheme(e.target.checked ? 'light' : 'dark'));
   m.querySelector('#chk-dim').addEventListener('change', (e) => {
     document.body.classList.toggle('dim-map', e.target.checked);
     store.setPrefs({ dim: e.target.checked });
   });
-  m.querySelectorAll('input[type=checkbox]:not(#chk-pois):not(#chk-dim)').forEach((i) => i.addEventListener('change', () => {
+  m.querySelectorAll('input[type=checkbox]:not(#chk-pois):not(#chk-dim):not(#chk-light)').forEach((i) => i.addEventListener('change', () => {
     if (i.checked) overlayLayers[i.value].addTo(map); else map.removeLayer(overlayLayers[i.value]);
     store.setPrefs({ overlays: Object.keys(overlayLayers).filter((k) => map.hasLayer(overlayLayers[k])) });
   }));
   m.querySelector('#chk-pois').addEventListener('change', (e) => (e.target.checked ? poiLayer.addTo(map) : map.removeLayer(poiLayer)));
+}
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  $('meta[name=theme-color]').content = t === 'light' ? '#ffffff' : '#0e1a14';
+  store.setPrefs({ theme: t });
+  profile.draw();
 }
 $('#btn-layers').addEventListener('click', (e) => {
   e.stopPropagation();
@@ -401,7 +421,7 @@ map.on('click', (e) => {
 // Cálculo de la ruta (tramo a tramo, con caché: mover un punto solo recalcula sus tramos)
 // ======================================================================
 let calcCtrl = null;
-async function recalc() {
+async function recalc(keep = false) {
   if (state.mode !== 'plan') return;
   calcCtrl?.abort();
   const ctrl = (calcCtrl = new AbortController());
@@ -428,6 +448,7 @@ async function recalc() {
     await Promise.all([worker(), worker()]);
     if (ctrl.signal.aborted) return;
     const errs = results.filter((r) => r.error);
+    if (keep && errs.length) return; // sin conexión: se conserva la traza guardada, no líneas rectas
     const notes = results.filter((r) => r.note);
     if (errs.length) toast(errs[0].error, 5000);
     else if (notes.length) toast(notes[0].note, 6000);
@@ -836,6 +857,7 @@ function startNav() {
 function stopNav() {
   nav.active = false;
   $('#nav-hud').hidden = true;
+  $('#nav-turn').hidden = true;
   $('#map').classList.remove('nav-mode');
   document.body.classList.toggle('navigating', false);
   if (isMobile()) placeLayout();
@@ -996,7 +1018,7 @@ function openSaved(id) {
     recomputeStats();
     renderMarkers();
     renderWaypointList();
-    recalc();
+    if (navigator.onLine) recalc(true);
   } else {
     loadTrack(store.unpackPoints(r.track), r.name);
     state.savedId = r.id;
@@ -1120,14 +1142,16 @@ $('#gpx-file').addEventListener('change', async (e) => {
 });
 
 // Enlace para compartir: los puntos de paso van en la URL (#r=...)
+const routeHash = (r) => `#r=${r.sport}~${r.alt || 0}~${r.waypoints.map((p, i) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}${r.segModes?.[i] === 'free' ? ',f' : ''}`).join(';')}`;
 function writeHash() {
   if (state.mode !== 'plan' || !state.waypoints.length) {
     if (location.hash) history_replace('');
-    return;
+    return hideStaleLoops();
   }
-  const w = state.waypoints.map((p, i) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}${state.segModes[i] === 'free' ? ',f' : ''}`).join(';');
-  history_replace(`#r=${state.sport}~${state.alt}~${w}`);
+  history_replace(routeHash(state));
+  hideStaleLoops();
 }
+function hideStaleLoops() { if (state.rtHash && location.hash !== state.rtHash) { state.rtHash = null; $('#rt-options').hidden = true; } }
 function history_replace(h) {
   window.history.replaceState(null, '', location.pathname + location.search + h);
 }
@@ -1141,41 +1165,37 @@ function readHash() {
   state.segModes = parts.slice(0, -1).map((p) => (p[2] === 'f' ? 'free' : 'route'));
   return state.waypoints.length > 0;
 }
-$('#btn-share').onclick = async () => {
-  if (state.mode !== 'plan') {
-    $('#btn-gpx').click();
-    return toast('Las trazas fijas se comparten como GPX');
-  }
-  const url = location.href;
+/** Las trazas grabadas o importadas también se comparten con un enlace: la línea va simplificada en la URL (#t=...). */
+function trackLink() {
+  let tol = 0.00005, line;
+  do { line = simplify(state.track.map((p) => [p.lat, p.lon]), tol); tol *= 1.6; } while (line.length > 900);
+  const code = btoa(encode(line)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `#t=${state.sport}~${encodeURIComponent(currentName())}~${code}`;
+}
+function readTrackHash() {
+  const m = location.hash.match(/^#t=([a-z]+)~([^~]*)~([\w-]+)$/);
+  if (!m) return false;
   try {
-    if (navigator.share) await navigator.share({ title: currentName(), text: 'Mira esta ruta', url });
-    else { await navigator.clipboard.writeText(url); toast('Enlace copiado al portapapeles'); }
-  } catch { /* cancelado */ }
+    const pts = decode(atob(m[3].replace(/-/g, '+').replace(/_/g, '/')))
+      .filter(([lat, lon]) => Math.abs(lat) <= 90 && Math.abs(lon) <= 180)
+      .map(([lat, lon]) => ({ lat, lon, ele: null, waytype: 'unknown', surface: 'unknown', sac: 'none' }));
+    if (pts.length < 2) return false;
+    state.sport = sportById(m[1]).id;
+    loadTrack(pts, decodeURIComponent(m[2]) || 'Ruta compartida');
+    return true;
+  } catch { return false; }
+}
+$('#btn-share').onclick = async () => {
+  if (state.track.length < 2) return;
+  const hash = state.mode === 'plan' ? location.hash : trackLink();
+  const r = await shareText({ title: currentName(), text: 'Mira esta ruta', url: publicBase() + hash });
+  if (r === 'copied') toast('Enlace copiado al portapapeles');
 };
 
 // ======================================================================
 // Mapas sin conexión
 // ======================================================================
 let dlCtrl = null;
-$('#btn-offline').onclick = async () => {
-  if (state.track.length < 2) return;
-  if (dlCtrl) { dlCtrl.abort(); return; }
-  if (!('caches' in window)) return toast('Este navegador no permite mapas sin conexión');
-  const layers = [BASES[currentBase]];
-  if (map.hasLayer(overlayLayers.trails)) layers.push({ ...OVERLAYS.trails, subdomains: 'a', maxNative: 17 });
-  dlCtrl = new AbortController();
-  const btn = $('#btn-offline span');
-  try {
-    const r = await downloadTiles(layers, state.track, (d, t) => (btn.textContent = `${Math.round((d / t) * 100)} % · cancelar`), dlCtrl.signal);
-    toast(dlCtrl.signal.aborted ? 'Descarga cancelada' : `Mapa descargado (${r.total} teselas${r.failed ? `, ${r.failed} fallidas` : ''}) ✓`, 4000);
-  } catch (e) {
-    toast(e.message, 5000);
-  } finally {
-    dlCtrl = null;
-    btn.textContent = 'Offline';
-    updateOfflineInfo();
-  }
-};
 async function updateOfflineInfo() {
   const i = await cacheInfo().catch(() => ({ count: 0 }));
   $('#offline-info').textContent = `${i.count} teselas guardadas${i.usage ? ` · ${(i.usage / 1048576).toFixed(1)} MB usados` : ''}. Abre una ruta y pulsa «Offline» para descargar el mapa de la zona.`;
@@ -1194,6 +1214,16 @@ function toLocalInput(d) {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
+function renderWeather(w, savedAt) {
+  $('#weather').innerHTML = w.map((h) => `<div class="w" title="${h.text} · sensación ${Math.round(h.feels)}° · ráfagas ${Math.round(h.gust)} km/h">
+    <span class="small">${new Date(h.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</span>
+    <span class="ic">${h.icon}</span><b>${Math.round(h.temp)}°</b>
+    <span class="small">Lluvia ${h.pop ?? 0}%</span><span class="small">${Math.round(h.wind)} km/h</span>
+    <span class="small muted">km ${(h.dist / 1000).toFixed(1)}</span></div>`).join('');
+  const alerts = weatherAlerts(w);
+  $('#wx-alerts').innerHTML = (savedAt ? `<li class="info">Sin conexión: previsión guardada el ${new Date(savedAt).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}, para salir el ${new Date(w[0].at).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.</li>` : '')
+    + alerts.map((a) => `<li class="${a.level}">${a.text}</li>`).join('');
+}
 const loadWeather = debounce(async () => {
   const box = $('#weather');
   const pts = state.track;
@@ -1206,20 +1236,17 @@ const loadWeather = debounce(async () => {
   }
   box.textContent = 'Cargando previsión…';
   try {
-    const w = await routeWeather(pts, start);
-    box.innerHTML = w.map((h) => `<div class="w" title="${h.text} · sensación ${Math.round(h.feels)}° · ráfagas ${Math.round(h.gust)} km/h">
-      <span class="small">${h.at.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</span>
-      <span class="ic">${h.icon}</span><b>${Math.round(h.temp)}°</b>
-      <span class="small">💧${h.pop ?? 0}% · 💨${Math.round(h.wind)}</span>
-      <span class="small muted">km ${(h.dist / 1000).toFixed(1)}</span></div>`).join('');
+    renderWeather(await routeWeather(pts, start));
   } catch {
-    box.textContent = 'No se pudo cargar la previsión.';
+    const trip = store.getTrip(state.savedId);
+    if (trip?.weather) renderWeather(trip.weather, trip.weatherAt);
+    else { box.textContent = 'No se pudo cargar la previsión.'; $('#wx-alerts').innerHTML = ''; }
   }
 }, 800);
 $('#weather-date').addEventListener('change', loadWeather);
 
 const poiLayer = L.layerGroup().addTo(map);
-let pois = [], poiFilter = null;
+let pois = [], poiFilter = null, poisFor = null;
 $('#btn-pois').onclick = async () => {
   if (state.track.length < 2) return;
   const ul = $('#poi-list');
@@ -1227,9 +1254,12 @@ $('#btn-pois').onclick = async () => {
   $('#poi-chips').innerHTML = '';
   try {
     pois = await poisAlongRoute(state.track);
+    poisFor = state.track;
     poiFilter = null;
     renderPois();
   } catch {
+    const trip = store.getTrip(state.savedId);
+    if (trip?.pois) { pois = trip.pois; poiFilter = null; return renderPois(); }
     ul.innerHTML = '<li>No se pudieron cargar los puntos de interés (servidor ocupado). Inténtalo de nuevo.</li>';
   }
 };
@@ -1927,6 +1957,7 @@ function renderHead() {
   $('#sh-act span').textContent = act;
   $('#sh-act use').setAttribute('href', `#i-${icon}`);
   $('.tab[data-tab=record]').classList.toggle('recording', rec.state === 'recording');
+  document.body.classList.toggle('rec-on', rec.state === 'recording');
   document.body.classList.toggle('has-points', state.mode === 'plan' && n > 0);
   $('#fab-undo').hidden = $('#btn-undo').disabled;
 }
@@ -1945,6 +1976,7 @@ $('#sh-act').onclick = () => {
 $('#fab-undo').onclick = () => $('#btn-undo').click();
 
 /** Secciones de la ruta (Resumen, Puntos, Terreno, Salida); en el ordenador se ve todo seguido. */
+let areaFor = null;
 function setPlanView(view) {
   const page = $('#tab-plan');
   if (page.dataset.view !== view) page.scrollTop = 0;
@@ -1954,6 +1986,7 @@ function setPlanView(view) {
 }
 $('#plan-segs').addEventListener('click', (e) => { if (e.target.dataset.view) setPlanView(e.target.dataset.view); });
 function onRouteChange(has) {
+  if (areaFor !== state.track) { areaFor = state.track; $('#area-photos').innerHTML = ''; }
   const had = document.body.classList.contains('has-route');
   document.body.classList.toggle('has-route', has);
   if (has !== had) setPlanView(has ? 'resumen' : 'puntos');
@@ -2119,7 +2152,11 @@ document.addEventListener('keydown', (e) => {
 // ======================================================================
 renderSports();
 updateUndo();
-if (readHash()) {
+// Si el enlace es una ruta guardada se abre esa copia: así funciona también sin conexión
+const savedMatch = location.hash.startsWith('#r=') && store.listRoutes().find((r) => r.mode === 'plan' && r.waypoints?.length > 1 && routeHash(r) === location.hash);
+if (savedMatch) openSaved(savedMatch.id);
+else if (readTrackHash()) renderSports();
+else if (readHash()) {
   renderSports();
   refreshAll();
   state.waypoints.forEach((_, i) => nameWaypoint(i));
@@ -2140,10 +2177,10 @@ loadPhotos();
 // ======================================================================
 // Actualización automática desde git (ver js/update.js y .github/workflows/deploy.yml)
 // ======================================================================
-const updateSafe = () => !nav.active && recorder.state !== 'recording' && !dlCtrl && !rtBusy && $('#lightbox').hidden !== false
+const updateSafe = () => !nav.active && recorder.state !== 'recording' && !dlCtrl && !rtBusy && $('#lightbox').hidden !== false && !$('#sos').open
   && !document.activeElement?.matches?.('input:not([type=range]), textarea');
 $('#app-version').textContent = currentVersion();
-initUpdater({
+if (!isNative()) initUpdater({
   isSafe: updateSafe,
   beforeReload: () => {
     // Al recargar se conserva lo que estabas viendo: el plan va en la URL; la ruta abierta y la pestaña, aquí
@@ -2232,56 +2269,61 @@ async function roundTripStart() {
   const c = map.getCenter();
   return { lat: c.lat, lng: c.lng };
 }
+/** Una vuelta en la dirección dada: ajusta el tamaño, quita los culs-de-sac y mide el resultado real. */
+async function buildLoop(start, target, bearing, sport, until, signal) {
+  const route = (wps) => routeVia(wps, { profile: sport.profile, signal });
+  let radius = target / (2 * Math.PI) / 1.3; // los senderos dan más vueltas que un círculo
+  let best = null;
+  for (let attempt = 0; attempt < 3 && !(best && Date.now() > until); attempt++) {
+    const center = offsetLL(start, radius, bearing);
+    const n = target > 15000 ? 4 : 3;
+    const ring = Array.from({ length: n }, (_, k) => offsetLL(center, radius, bearing + 180 + (360 / (n + 1)) * (k + 1)));
+    const wps = [start, ...ring, start];
+    let segs = await route(wps);
+    // Si se llega a un punto y se vuelve por el mismo camino, el punto se lleva a donde se separan
+    let moved = false;
+    for (let i = 1; i < wps.length - 1; i++) {
+      const sp = spurAt(segs[i - 1], segs[i]);
+      if (sp) { wps[i] = sp.point; moved = true; }
+    }
+    if (moved) segs = await route(wps);
+    const pts = buildTrack(segs);
+    const total = pts[pts.length - 1].dist, repeat = repeatedShare(pts);
+    const opt = { wps, segs, total, up: ascentDescent(pts).up, repeat, score: Math.abs(total - target) / target + repeat };
+    if (!best || opt.score < best.score) best = opt;
+    if (Math.abs(total - target) / target < 0.15) break;
+    radius *= Math.max(0.5, Math.min(1.8, target / total));
+  }
+  return best;
+}
+let rtOptions = [];
 async function generateRoundTrip(again = false) {
   if (rtBusy) return;
   if (!ensurePlanMode()) return;
   rtBusy = true;
   const btn = $('#btn-rt');
   btn.disabled = true;
+  loading(true, 'Buscando vueltas por senderos…');
   try {
     const start = await roundTripStart();
-    if (again) rtSeed++;
+    rtSeed = again ? rtSeed + 1 : 0;
     const target = +$('#rt-km').value * 1000;
     const sport = sportById(state.sport);
-    let best = null;
-    let radius = target / (2 * Math.PI) / 1.3; // los senderos dan más vueltas que un círculo
-    loading(true, 'Buscando una vuelta por senderos…');
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const bearing = (rtSeed * 137.5 + attempt * 61) % 360; // ángulo áureo: variantes bien repartidas
-      const center = offsetLL(start, radius, bearing);
-      const n = target > 15000 ? 4 : 3;
-      const ring = Array.from({ length: n }, (_, k) => offsetLL(center, radius, bearing + 180 + (360 / (n + 1)) * (k + 1)));
-      const wps = [start, ...ring, start];
-      let total = 0, free = 0;
-      const segs = [];
-      for (let i = 0; i < wps.length - 1; i++) {
-        const seg = await routeSegment(wps[i], wps[i + 1], { profile: sport.profile, alt: 0 });
-        const len = segLength(seg);
-        segs.push(seg);
-        total += len;
-        if (seg.free) free += len;
-      }
-      // Quitar los «culs-de-sac»: si se llega a un punto y se vuelve por el mismo camino, el punto se lleva
-      // a donde se separan la ida y la vuelta (y se descuenta ese tramo repetido)
-      for (let i = 1; i < wps.length - 1; i++) {
-        const sp = spurAt(segs[i - 1], segs[i]);
-        if (sp) { wps[i] = sp.point; total -= sp.len * 2; }
-      }
-      const score = Math.abs(total - target) / target + (free / Math.max(1, total)) * 2;
-      if (!best || score < best.score) best = { wps, total, score };
-      if (score < 0.12) break;
-      if (free / total > 0.3) { rtSeed++; continue; } // zona sin caminos: probar en otra dirección
-      radius *= Math.max(0.5, Math.min(1.8, target / total)); // corregir el tamaño de la vuelta
-    }
+    rtOptions = [];
     pushHistory();
-    state.waypoints = best.wps.map((w, i) => ({ lat: w.lat, lng: w.lng, name: i === 0 || i === best.wps.length - 1 ? w.name || null : null }));
-    state.segModes = best.wps.slice(1).map(() => 'route');
-    state.alt = 0;
-    nameWaypoint(0);
-    refreshAll();
+    // Cada vuelta se enseña en cuanto está: el servidor tarda varios segundos en cada una
+    await Promise.all([0, 120, 240].map(async (b) => {
+      try {
+        const o = await buildLoop(start, target, b + rtSeed * 47, sport, Date.now() + 12000);
+        if (!o) return;
+        o.segs.forEach((g, i) => seedSegment(o.wps[i], o.wps[i + 1], sport.profile, g.points));
+        rtOptions.push(o);
+        if (rtOptions.length === 1) { applyRoundTrip(0); loading(true, 'Buscando otras opciones…'); } else if (state.rtHash) renderLoopChips();
+      } catch (e) { console.error(e); }
+    }));
+    if (!rtOptions.length) throw new Error('no hay caminos suficientes aquí o el servidor no responde. Prueba de nuevo o desde otro punto');
     $('#btn-rt-again').hidden = false;
-    map.fitBounds(L.latLngBounds(best.wps.map((w) => [w.lat, w.lng])).pad(0.3));
-    toast(`Vuelta de ${formatDist(best.total)} generada. Arrastra los puntos para ajustarla.`, 4000);
+    if (state.rtHash) toast(rtOptions.length > 1 ? `${rtOptions.length} vueltas encontradas: elige la que más te guste` : `Vuelta de ${formatDist(rtOptions[0].total)}`, 4000);
   } catch (e) {
     toast(`No se pudo generar la vuelta: ${e.message}`, 5000);
   } finally {
@@ -2290,6 +2332,24 @@ async function generateRoundTrip(again = false) {
     btn.disabled = false;
   }
 }
+let rtSel = 0;
+function renderLoopChips() {
+  $('#rt-options').innerHTML = rtOptions.map((x, i) => `<button class="chip ${i === rtSel ? 'active' : ''}" data-k="${i}"><b>${formatDist(x.total)}</b> +${formatElev(x.up)}${x.repeat > 0.08 ? ` · ${Math.round(x.repeat * 100)} % repetido` : ''}</button>`).join('');
+  $('#rt-options').hidden = rtOptions.length < 2;
+}
+function applyRoundTrip(k) {
+  const o = rtOptions[k];
+  Object.assign(state, { mode: 'plan', savedId: null, catalogId: null, osmRoute: null, alt: 0 });
+  state.waypoints = o.wps.map((w, i) => ({ lat: w.lat, lng: w.lng, name: i === 0 || i === o.wps.length - 1 ? w.name || null : null }));
+  state.segModes = o.wps.slice(1).map(() => 'route');
+  nameWaypoint(0);
+  refreshAll();
+  state.rtHash = routeHash(state);
+  rtSel = k;
+  renderLoopChips();
+  map.fitBounds(L.latLngBounds(o.wps.map((w) => [w.lat, w.lng])).pad(0.3));
+}
+$('#rt-options').onclick = (e) => { const b = e.target.closest('[data-k]'); if (b) { pushHistory(); applyRoundTrip(+b.dataset.k); } };
 $('#btn-rt').onclick = () => generateRoundTrip(false);
 $('#btn-rt-again').onclick = () => generateRoundTrip(true);
 
@@ -2325,11 +2385,7 @@ $('#weather-date').addEventListener('change', renderDaylight);
 // ======================================================================
 const voice = { on: !!store.getPrefs().voice, lastKm: 0 };
 function speak(text) {
-  if (!voice.on || !('speechSynthesis' in window)) return;
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'es-ES';
-  speechSynthesis.cancel();
-  speechSynthesis.speak(u);
+  if (voice.on && canSpeak()) say(text);
 }
 function renderVoiceBtn() {
   $('#btn-nav-voice').classList.toggle('active', voice.on);
@@ -2347,6 +2403,7 @@ const navUpdateBase = navUpdate;
 navUpdate = function (fix) {
   const wasOff = nav.offAlerted, wasArrived = nav.arrived;
   navUpdateBase(fix);
+  updateTurn();
   if (!voice.on) return;
   const pts = state.track;
   const done = pts[nav.lastIdx]?.dist || 0;
@@ -2364,6 +2421,12 @@ navUpdate = function (fix) {
 const startNavBase = startNav;
 $('#btn-navigate').onclick = () => { voice.lastKm = 0; startNavBase(); if (nav.active) speak('Navegación iniciada.'); };
 
+function goBackSameWay(points) {
+  if (points.length < 2) return toast('Sin conexión y sin recorrido grabado: no se puede calcular la vuelta', 5000);
+  loadTrack(points, 'Vuelta al inicio');
+  startNavBase();
+  toast('Sin conexión: te guío de vuelta por el mismo camino', 5000);
+}
 async function routeHome() {
   const target = recorder.points.length ? { lat: recorder.points[0].lat, lng: recorder.points[0].lon }
     : state.track.length ? { lat: state.track[0].lat, lng: state.track[0].lon } : null;
@@ -2373,7 +2436,11 @@ async function routeHome() {
     if (!here) { toast('Buscando tu posición…'); const p = await currentPosition(); here = { lat: p.lat, lng: p.lon ?? p.lng }; }
   } catch (e) { return toast(`Sin posición GPS: ${e.message}`, 4000); }
   if (haversine([here.lat, here.lng], [target.lat, target.lng]) < 40) return toast('Ya estás en el punto de inicio');
+  // Lo ya andado, por si no hay conexión para buscar un camino
+  const done = recorder.points.length > 1 ? recorder.points : state.track.slice(0, Math.max(2, nav.lastIdx + 1));
+  const walkedBack = done.map((p) => ({ ...p, ts: null, turn: undefined, seg: undefined })).reverse();
   if (nav.active) stopNav();
+  if (!navigator.onLine) return goBackSameWay(walkedBack);
   // La grabación sigue en marcha: solo se planifica el camino de vuelta y se navega por él
   Object.assign(state, { mode: 'plan', track: [], stats: null, savedId: null, catalogId: null, osmRoute: null, name: '' });
   clearAccess();
@@ -2384,6 +2451,7 @@ async function routeHome() {
   toast('Calculando el camino de vuelta…');
   const wait = () => new Promise((r) => setTimeout(r, 300));
   for (let i = 0; i < 60 && (!state.stats || state.track.length < 2); i++) await wait();
+  if (state.track.length < 2 || state.segments.some((x) => x?.error)) return goBackSameWay(walkedBack);
   if (state.track.length > 1) {
     startNavBase();
     speak(`Camino de vuelta al inicio: ${(state.stats.distance / 1000).toFixed(1).replace('.', ',')} kilómetros.`);
@@ -2423,7 +2491,7 @@ function renderMyStats() {
   box.hidden = false;
 }
 const renderSavedBase = renderSaved;
-renderSaved = function () { renderSavedBase(); renderMyStats(); renderHead(); };
+renderSaved = function () { renderSavedBase(); renderMyStats(); renderHead(); renderBackupInfo(); };
 
 // ======================================================================
 // Mapa sin conexión de la zona visible
@@ -2501,6 +2569,193 @@ map.on('contextmenu', (e) => {
     }
   };
 });
+
+// ======================================================================
+// Giros durante la navegación
+// ======================================================================
+let turns = [], turnsFor = null;
+const spoken = new Set();
+function updateTurn() {
+  const pts = state.track;
+  if (turnsFor !== pts) { turnsFor = pts; turns = turnsOf(pts); spoken.clear(); }
+  const box = $('#nav-turn');
+  const here = pts[nav.lastIdx]?.dist || 0;
+  const t = nav.offAlerted ? null : nextTurn(turns, here);
+  box.hidden = !t;
+  if (!t) return;
+  const left = t.dist - here;
+  $('#nt-arrow').style.transform = `rotate(${t.rot}deg)`;
+  $('#nt-text').textContent = t.text;
+  $('#nt-dist').textContent = left < 15 ? 'Ahora' : `En ${formatDist(left)}`;
+  box.classList.toggle('near', left < 60);
+  // Dos avisos por cruce: al acercarse y justo antes
+  for (const [lim, label] of [[25, 'now'], [90, 'soon']]) {
+    if (left > lim || spoken.has(`${t.i}${label}`)) continue;
+    spoken.add(`${t.i}${label}`);
+    if (label === 'now') { spoken.add(`${t.i}soon`); navigator.vibrate?.(120); }
+    speak(label === 'now' ? `${t.text}.` : `En ${Math.max(10, Math.round(left / 10) * 10)} metros, ${t.text[0].toLowerCase()}${t.text.slice(1)}.`);
+    break;
+  }
+}
+
+// ======================================================================
+// Emergencia: tu posición y el 112
+// ======================================================================
+const dms = (v, pos, neg) => {
+  const total = Math.round(Math.abs(v) * 36000) / 10;
+  return `${Math.floor(total / 3600)}° ${Math.floor((total % 3600) / 60)}′ ${(total % 60).toFixed(1)}″ ${v >= 0 ? pos : neg}`;
+};
+let sosPos = null;
+function renderSos(status) {
+  const p = sosPos;
+  $('#sos-coords').textContent = p ? `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}` : status || 'Buscando tu posición…';
+  $('#sos-detail').textContent = p
+    ? [`${dms(p.lat, 'N', 'S')} · ${dms(p.lon, 'E', 'O')}`, p.ele != null && `altitud ${formatElev(p.ele)}`, p.accuracy && `precisión ±${Math.round(p.accuracy)} m`, p.ts && `tomada hace ${Math.max(0, Math.round((Date.now() - p.ts) / 60000))} min`].filter(Boolean).join(' · ')
+    : 'Puedes llamar igualmente al 112 y describir dónde estás.';
+  const msg = p ? sosMessage() : '';
+  $('#sos-sms').href = `sms:?&body=${encodeURIComponent(msg)}`;
+  for (const b of ['#sos-share', '#sos-copy', '#sos-sms']) $(b).classList.toggle('off', !p);
+}
+const sosMessage = () => `Necesito ayuda. Estoy en ${sosPos.lat.toFixed(5)}, ${sosPos.lon.toFixed(5)}${sosPos.ele != null ? ` (altitud ${Math.round(sosPos.ele)} m)` : ''}. https://www.google.com/maps?q=${sosPos.lat.toFixed(5)},${sosPos.lon.toFixed(5)}`;
+async function openSos() {
+  sosPos = lastFix ? { ...lastFix } : null;
+  renderSos();
+  $('#sos').showModal();
+  if (sosPos && Date.now() - sosPos.ts < 60000) return;
+  try {
+    const p = await currentPosition(20000);
+    sosPos = { lat: p.lat, lon: p.lng, ts: p.ts, accuracy: p.accuracy, ele: p.ele };
+    renderSos();
+  } catch (e) { if (!sosPos) renderSos(e.message); }
+}
+$$('.sos-open').forEach((b) => { b.onclick = openSos; });
+$('#sos-share').onclick = async () => { if (sosPos) { const r = await shareText({ title: 'Mi posición', text: sosMessage() }); if (r === 'copied') toast('Mensaje copiado'); } };
+$('#sos-copy').onclick = async () => { if (sosPos) { await navigator.clipboard.writeText(sosMessage()); $('#sos-copy').textContent = 'Copiado'; setTimeout(() => { $('#sos-copy').textContent = 'Copiar'; }, 1500); } };
+$('#sos-close').onclick = () => $('#sos').close();
+
+// ======================================================================
+// Preparar salida: todo lo necesario para ir sin cobertura
+// ======================================================================
+async function prepareTrip() {
+  if (state.track.length < 2) return;
+  if (dlCtrl) { dlCtrl.abort(); return; }
+  const list = $('#trip-steps'), span = $('#btn-offline span');
+  const step = (k, st, txt) => {
+    let li = list.querySelector(`[data-k=${k}]`);
+    if (!li) { li = document.createElement('li'); li.dataset.k = k; list.append(li); }
+    li.className = st; li.textContent = txt;
+  };
+  list.innerHTML = ''; list.hidden = false;
+  dlCtrl = new AbortController();
+  const signal = dlCtrl.signal;
+  let fails = 0;
+  try {
+    saveCurrent();
+    const id = state.savedId;
+    if (!id) throw new Error('No se pudo guardar la ruta');
+    navigator.storage?.persist?.().catch(() => {});
+    step('route', 'ok', 'Ruta guardada en Mis rutas');
+    const trip = { ...(store.getTrip(id) || {}), at: Date.now() };
+
+    step('map', 'run', 'Descargando mapa…');
+    try {
+      const layers = [BASES[currentBase]];
+      if (map.hasLayer(overlayLayers.trails)) layers.push({ ...OVERLAYS.trails, subdomains: 'a', maxNative: 17 });
+      const pts = state.track;
+      const r = await downloadTiles(layers, pts, (d, t) => { const pc = Math.round((d / t) * 100); span.textContent = `${pc} % · cancelar`; step('map', 'run', `Descargando mapa… ${pc} %`); }, signal);
+      if (signal.aborted) throw new Error('cancelado');
+      const bad = r.failed / r.total > 0.05;
+      if (bad) fails++;
+      step('map', bad ? 'bad' : 'ok', bad ? `Mapa incompleto: faltan ${r.failed} de ${r.total} trozos` : 'Mapa de la ruta descargado');
+    } catch (e) { fails++; step('map', 'bad', `Mapa no descargado: ${e.message}`); }
+
+    if (!signal.aborted) {
+      step('wx', 'run', 'Guardando previsión…');
+      const start = new Date($('#weather-date').value);
+      try { trip.weather = await routeWeather(state.track, start); trip.weatherAt = Date.now(); step('wx', 'ok', `Previsión guardada (salida ${start.toLocaleString('es-ES', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })})`); }
+      catch { fails++; step('wx', 'bad', 'Previsión no disponible ahora'); }
+
+      step('poi', 'run', 'Guardando fuentes, refugios y cimas…');
+      try { trip.pois = pois.length && poisFor === state.track ? pois : await poisAlongRoute(state.track); pois = trip.pois; poisFor = state.track; renderPois(); step('poi', 'ok', `Puntos de interés guardados: ${trip.pois.length}`); }
+      catch { fails++; step('poi', 'bad', 'Puntos de interés no disponibles ahora'); }
+    }
+    store.setTrip(id, trip);
+    step('end', fails ? 'bad' : 'done', signal.aborted ? 'Preparación cancelada' : fails ? 'Falta algo: vuelve a pulsar cuando tengas mejor conexión' : 'Lista para usar sin cobertura');
+  } catch (e) {
+    step('end', 'bad', e.message);
+  } finally {
+    dlCtrl = null;
+    span.textContent = 'Preparar salida';
+    updateOfflineInfo();
+  }
+}
+$('#btn-offline').onclick = prepareTrip;
+
+// ======================================================================
+// Copia de seguridad
+// ======================================================================
+function renderBackupInfo() {
+  const p = store.getPrefs(), n = store.listRoutes().length;
+  const days = p.lastBackup ? Math.floor((Date.now() - p.lastBackup) / 86400000) : null;
+  const due = n > 0 && (days == null || days >= 30);
+  $('#backup-info').textContent = days == null
+    ? 'Tus rutas y fotos solo están en este dispositivo. Guarda una copia para no perderlas o para pasarlas a otro.'
+    : `Última copia: ${days === 0 ? 'hoy' : `hace ${days} ${days === 1 ? 'día' : 'días'}`}.${due ? ' Conviene hacer una nueva.' : ''}`;
+  $('#btn-backup').classList.toggle('primary', due);
+}
+$('#btn-backup').onclick = async () => {
+  const b = $('#btn-backup');
+  b.disabled = true;
+  try {
+    const r = await createBackup();
+    const ok = await saveFile(`senderismapp-copia-${new Date().toISOString().slice(0, 10)}.json`, r.blob);
+    if (!ok) return;
+    store.setPrefs({ lastBackup: Date.now() });
+    toast(`Copia creada: ${r.routes} rutas y ${r.photos} fotos`, 4000);
+  } catch (e) { toast(`No se pudo crear la copia: ${e.message}`, 5000); } finally { b.disabled = false; renderBackupInfo(); }
+};
+$('#backup-file').onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    const r = await restoreBackup(await f.text());
+    toast(`Copia restaurada: ${r.added} rutas nuevas, ${r.updated} actualizadas y ${r.photos} fotos`, 5000);
+    renderSaved();
+    loadPhotos();
+  } catch (err) { toast(err.message, 5000); }
+};
+renderBackupInfo();
+
+// ======================================================================
+// Fotos libres de la zona
+// ======================================================================
+$('#btn-area').onclick = async () => {
+  const pts = state.track, box = $('#area-photos'), b = $('#btn-area');
+  if (pts.length < 2) return;
+  b.textContent = 'Buscando…';
+  try {
+    const top = pts.reduce((a, p) => ((p.ele ?? -1) > (a.ele ?? -1) ? p : a), pts[0]);
+    const list = await areaPhotos([top, pts[Math.floor(pts.length / 2)], pts[0]]);
+    if (pts !== state.track) return;
+    box.innerHTML = list.map((f) => `<a href="${escapeHtml(f.page)}" target="_blank" rel="noopener"><img src="${escapeHtml(f.thumb)}" alt="${escapeHtml(f.title)}" loading="lazy"><span>${escapeHtml(f.author)} · ${escapeHtml(f.license)}</span></a>`).join('')
+      || '<p class="small muted">No hay fotos libres cerca de esta ruta.</p>';
+    box.querySelectorAll('img').forEach((i) => { i.onerror = () => i.closest('a').remove(); });
+  } catch { box.innerHTML = '<p class="small muted">No se pudieron cargar las fotos. Prueba más tarde.</p>'; } finally { b.textContent = 'Ver fotos'; }
+};
+
+// ======================================================================
+// App Android: aviso de versión nueva (la web se actualiza sola)
+// ======================================================================
+if (isNative()) {
+  $('#btn-check-update').onclick = async () => {
+    try {
+      const v = await (await fetch(`${PUBLIC_URL}version.json?t=${Date.now()}`, { cache: 'no-store' })).json();
+      if (v.version === currentVersion()) return toast(`Tienes la última versión (${v.version})`);
+      if (confirm('Hay una versión nueva. ¿Descargarla?')) window.open('https://github.com/daniellop87/Senderismapp/releases/tag/android', '_blank');
+    } catch { toast('Sin conexión: no se pueden buscar actualizaciones'); }
+  };
+}
 
 // ======================================================================
 // Primeros pasos (solo la primera vez)

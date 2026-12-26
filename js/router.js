@@ -1,8 +1,12 @@
 // Enrutado por senderos con BRouter (datos OpenStreetMap + elevación SRTM)
 // y clasificación de tipos de vía / superficie / dificultad SAC.
+import { isTurn } from './turns.js';
 import { fetchRetry, haversine } from './utils.js';
 
+// Servidor principal: para usar uno propio basta con cambiar esta dirección
 const BROUTER_URL = 'https://brouter.de/brouter';
+// Reserva cuando el principal no responde: OSRM de FOSSGIS (sin tipos de vía ni giros, pero por caminos)
+const OSRM_URL = 'https://routing.openstreetmap.de';
 const FOOT_PROFILES = new Set(['hiking-mountain', 'hiking-beta']);
 
 export const SPORTS = [
@@ -113,7 +117,7 @@ export async function routeSegment(a, b, { profile, alt = 0, mode = 'route', sig
   const key = keyOf(profile, alt, a, b);
   if (cache.has(key)) return cache.get(key);
 
-  const url = `${BROUTER_URL}?lonlats=${a.lng.toFixed(6)},${a.lat.toFixed(6)}|${b.lng.toFixed(6)},${b.lat.toFixed(6)}&profile=${profile}&alternativeidx=${alt}&format=geojson`;
+  const url = `${BROUTER_URL}?lonlats=${a.lng.toFixed(6)},${a.lat.toFixed(6)}|${b.lng.toFixed(6)},${b.lat.toFixed(6)}&profile=${profile}&alternativeidx=${alt}&format=geojson&timode=2`;
   let data;
   try {
     const res = await fetchRetry(url, { signal }, 3);
@@ -122,6 +126,11 @@ export async function routeSegment(a, b, { profile, alt = 0, mode = 'route', sig
     if (signal?.aborted) throw e;
     // Si la alternativa pedida no existe, probar con la principal
     if (alt > 0) return routeSegment(a, b, { profile, alt: 0, mode, signal });
+    if (!NO_WAY.test(e.message)) {
+      const spare = await backupSegment(a, b, profile, signal).catch(() => null);
+      if (signal?.aborted) throw e;
+      if (spare) return spare; // no se guarda en caché: la próxima vez se vuelve a probar el principal
+    }
     const seg = await freeSegment(a, b, signal);
     seg.error = humanError(e.message);
     return seg;
@@ -145,6 +154,14 @@ export async function routeSegment(a, b, { profile, alt = 0, mode = 'route', sig
       if (signal?.aborted) throw e;
     }
   }
+  const points = parsePoints(f);
+  const seg = { points, time: +f.properties['total-time'] || null, free: false, note };
+  cache.set(key, seg);
+  if (cache.size > 500) cache.delete(cache.keys().next().value);
+  return seg;
+}
+
+function parsePoints(f) {
   const coords = f.geometry.coordinates; // [lon, lat, ele]
   const msgs = (f.properties.messages || []).slice(1);
   const points = [];
@@ -164,14 +181,57 @@ export async function routeSegment(a, b, { profile, alt = 0, mode = 'route', sig
   }
   // La clase de cada punto describe el tramo que lleva HASTA él; el primero toma la del siguiente
   if (points.length > 1) Object.assign(points[0], { waytype: points[1].waytype, surface: points[1].surface, sac: points[1].sac });
-  const seg = { points, time: +f.properties['total-time'] || null, free: false, note };
-  cache.set(key, seg);
-  if (cache.size > 500) cache.delete(cache.keys().next().value);
-  return seg;
+  for (const [i, cmd] of f.properties.voicehints || []) if (isTurn(cmd) && points[i]) points[i].turn = cmd;
+  return points;
+}
+
+/** Guarda un tramo ya calculado para no volver a pedirlo al servidor. */
+export const seedSegment = (a, b, profile, points) => cache.set(keyOf(profile, 0, a, b), { points, time: null, free: false, note: null });
+
+/** Ruta por varios puntos en una sola petición, partida en un tramo por cada par de puntos. */
+export async function routeVia(wps, { profile, signal } = {}) {
+  const url = `${BROUTER_URL}?lonlats=${wps.map((w) => `${w.lng.toFixed(6)},${w.lat.toFixed(6)}`).join('|')}&profile=${profile}&alternativeidx=0&format=geojson&timode=2`;
+  const pts = parsePoints((await (await fetchRetry(url, { signal }, 1)).json()).features[0]);
+  // Cortes: el punto de la traza más cercano a cada punto pedido, siempre avanzando
+  const near = wps.map((w) => pts.map((p) => haversine([w.lat, w.lng], [p.lat, p.lon])));
+  const cuts = splitAt(near, pts.length);
+  return cuts.slice(1).map((c, n) => ({ points: pts.slice(cuts[n], c + 1) }));
+}
+/** Elige un índice por fila, en orden creciente, con la suma de distancias mínima. */
+export function splitAt(near, len) {
+  const last = near.length - 1;
+  const back = [];
+  let cost = near[0].map((d, i) => (i ? Infinity : d)); // empieza en el primer punto
+  for (let r = 1; r <= last; r++) {
+    const next = [], from = [];
+    let best = Infinity, bi = 0;
+    for (let i = 0; i < len; i++) {
+      if (i && cost[i - 1] < best) { best = cost[i - 1]; bi = i - 1; }
+      next[i] = best + near[r][i]; from[i] = bi;
+    }
+    back[r] = from; cost = next;
+  }
+  const cuts = [len - 1]; // y acaba en el último
+  for (let r = last; r > 0; r--) cuts.unshift(back[r][cuts[0]]);
+  return cuts;
+}
+
+const NO_WAY = /not.*mapped|no.*track.*found|position not|from-position|to-position/i;
+async function backupSegment(a, b, profile, signal) {
+  const foot = FOOT_PROFILES.has(profile) || profile === 'shortest';
+  const url = `${OSRM_URL}/routed-${foot ? 'foot/route/v1/foot' : 'bike/route/v1/bike'}/${a.lng.toFixed(6)},${a.lat.toFixed(6)};${b.lng.toFixed(6)},${b.lat.toFixed(6)}?overview=full&geometries=geojson`;
+  const d = await (await fetchRetry(url, { signal }, 1)).json();
+  const c = d.routes?.[0]?.geometry.coordinates;
+  const far = (p, q) => haversine([p.lat, p.lng], [q[1], q[0]]) > 150;
+  // Si el camino que conoce queda lejos de lo pedido, no sirve
+  if (!c || c.length < 2 || far(a, c[0]) || far(b, c[c.length - 1])) return null;
+  const points = c.map(([lon, lat]) => ({ lat, lon, ele: null, waytype: 'unknown', surface: 'unknown', sac: 'none' }));
+  try { await fillElevation(points, signal); } catch { /* sin elevación */ }
+  return { points, time: null, free: false, note: 'El servidor principal no responde: ruta calculada con el de reserva, sin tipos de camino ni giros.' };
 }
 
 function humanError(msg = '') {
-  if (/not.*mapped|no.*track.*found|position not|from-position|to-position/i.test(msg)) return 'No hay caminos cerca de ese punto: se ha unido en línea recta.';
+  if (NO_WAY.test(msg)) return 'No hay caminos cerca de ese punto: se ha unido en línea recta.';
   if (/timeout|failed to fetch|network/i.test(msg)) return 'Sin conexión con el servidor de rutas: tramo en línea recta.';
   return 'No se encontró ruta por caminos: tramo en línea recta.';
 }

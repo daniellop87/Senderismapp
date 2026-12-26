@@ -1,4 +1,4 @@
-# Publica la app en GitHub Pages (rama gh-pages) en cada push a main.
+# Publica la app en GitHub Pages (rama gh-pages) en cada push a main, solo si pasan las pruebas.
 # Sella la versión con el commit para que las apps abiertas detecten la actualización y se actualicen solas.
 name: Publicar en GitHub Pages
 
@@ -15,7 +15,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Pruebas de cálculo
+        run: npm test
+      - name: Pruebas de interfaz
+        run: |
+          npm install --no-save --no-audit --no-fund playwright
+          npx playwright install --with-deps chromium
+          npm run test:e2e || npm run test:e2e
+
   deploy:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

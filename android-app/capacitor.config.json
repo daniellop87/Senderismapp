@@ -1,0 +1,7 @@
+{
+  "appId": "com.danielopez.senderismapp",
+  "appName": "Senderismapp",
+  "webDir": "www",
+  "backgroundColor": "#0e1a14",
+  "android": { "useLegacyBridge": true }
+}

@@ -1,0 +1,49 @@
+// Prueba en un emulador: la app arranca, usa los módulos nativos y sigue grabando con la pantalla apagada.
+const { execSync } = require('child_process');
+const sh = (c) => execSync(c, { encoding: 'utf8' }).trim();
+const adb = (c) => sh(`adb ${c}`);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const PKG = 'com.danielopez.senderismapp';
+(async () => {
+  adb(`install -r -g ${__dirname}/senderismapp.apk`);
+  adb('shell settings put global stay_on_while_plugged_in 0');
+  adb(`shell am start -n ${PKG}/.MainActivity`);
+  let page;
+  for (let i = 0; i < 30 && !page; i++) {
+    await sleep(2000);
+    try {
+      const pid = adb(`shell pidof ${PKG}`);
+      adb(`forward tcp:9333 localabstract:webview_devtools_remote_${pid}`);
+      const target = (await (await fetch('http://127.0.0.1:9333/json')).json()).find((t) => t.url.startsWith('https://localhost'));
+      if (target) page = target;
+    } catch (e) { if (i === 29) throw e; }
+  }
+  if (!page) throw new Error('La app no arranca');
+  // Protocolo directo: el WebView no admite la conexión normal de Playwright
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((ok, ko) => { ws.onopen = ok; ws.onerror = () => ko(new Error('sin conexión al WebView')); });
+  let id = 0; const wait = new Map();
+  ws.onmessage = (m) => { const d = JSON.parse(m.data); wait.get(d.id)?.(d); wait.delete(d.id); };
+  const js = async (expression) => {
+    const r = await new Promise((ok, ko) => { const k = ++id; wait.set(k, ok); setTimeout(() => ko(new Error(`sin respuesta: ${expression}`)), 15000); ws.send(JSON.stringify({ id: k, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } })); });
+    if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || 'error de JavaScript');
+    return r.result.result.value;
+  };
+  const check = (n, c, x = '') => { console.log(c ? 'OK   ' : 'FALLO', n, x); if (!c) throw new Error(n); };
+  for (let i = 0; i < 20 && !(await js('!!window.senderismapp')); i++) await sleep(1000);
+  check('la app carga', await js('!!window.senderismapp'));
+  check('modo nativo', await js('Capacitor.isNativePlatform()'));
+  check('caché sin conexión', await js(`Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((r) => setTimeout(() => r(false), 12000))])`));
+  let k = 0;
+  const walk = async (n) => { for (let i = 0; i < n; i++) { adb(`emu geo fix 2.0186 ${(41.6406 + 0.0002 * k++).toFixed(5)} 500`); await sleep(1500); } };
+  const points = () => js(`(JSON.parse(localStorage.getItem('senderismapp.recording.v1') || '{}').points || []).length`);
+  await js(`document.querySelector('.tab[data-tab=record]').click(); document.querySelector('#btn-rec-start').click()`);
+  await walk(10);
+  const a = await points(); check('graba con la pantalla encendida', a > 2, a);
+  adb('shell input keyevent KEYCODE_SLEEP'); await sleep(3000);
+  check('pantalla apagada', /mWakefulness=(Asleep|Dozing)/.test(adb('shell dumpsys power')));
+  await walk(25);
+  const c = await points(); check('graba con la pantalla apagada', c > a + 8, `${a} -> ${c}`);
+  adb('shell input keyevent KEYCODE_WAKEUP');
+  process.exit(0);
+})().catch((e) => { console.error(e.message); try { console.log(adb('logcat -d -t 200')); } catch { /* */ } process.exit(1); });

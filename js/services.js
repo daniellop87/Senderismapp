@@ -194,3 +194,41 @@ export async function poisAlongRoute(pts, radius = 250) {
     };
   }).filter((p) => p.ico && p.lat != null && !(p.type === 'parking' && p.off > 120)).sort((x, y) => x.along - y.along);
 }
+
+// ---------- Avisos de meteo adversa a partir de la previsión de la ruta ----------
+export function weatherAlerts(hours) {
+  const out = [];
+  const at = (h) => new Date(h.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  const worst = (k) => hours.reduce((a, h) => ((h[k] ?? -Infinity) > (a[k] ?? -Infinity) ? h : a), hours[0]);
+  const storm = hours.find((h) => /tormenta/i.test(h.text));
+  if (storm) out.push({ level: 'bad', text: `Tormenta prevista sobre las ${at(storm)}. Evita cimas y crestas a esa hora.` });
+  const g = worst('gust');
+  if (g.gust >= 50) out.push({ level: g.gust >= 70 ? 'bad' : 'warn', text: `Rachas de viento de ${Math.round(g.gust)} km/h sobre las ${at(g)}.` });
+  const r = worst('rain');
+  if (r.rain >= 4) out.push({ level: r.rain >= 10 ? 'bad' : 'warn', text: `Lluvia intensa (${Math.round(r.rain)} mm/h) sobre las ${at(r)}. Cuidado con barrancos y roca mojada.` });
+  if (hours.some((h) => /niev|helada/i.test(h.text))) out.push({ level: 'warn', text: 'Nieve o hielo en la ruta: puede hacer falta crampones y piolet.' });
+  if (hours.some((h) => /niebla/i.test(h.text))) out.push({ level: 'warn', text: 'Niebla prevista: será fácil perder el sendero.' });
+  const hot = worst('feels');
+  if (hot.feels >= 33) out.push({ level: 'warn', text: `Sensación de ${Math.round(hot.feels)}° sobre las ${at(hot)}. Lleva más agua y sal temprano.` });
+  const cold = hours.reduce((a, h) => (h.feels < a.feels ? h : a), hours[0]);
+  if (cold.feels <= -5) out.push({ level: 'warn', text: `Sensación de ${Math.round(cold.feels)}° sobre las ${at(cold)}. Lleva abrigo, guantes y gorro.` });
+  return out;
+}
+
+// ---------- Fotos libres de la zona (Wikimedia Commons) ----------
+const plain = (html) => new DOMParser().parseFromString(html || '', 'text/html').body.textContent.trim();
+export async function areaPhotos(points, signal) {
+  const seen = new Map();
+  for (const p of points) {
+    const url = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=geosearch' +
+      `&ggscoord=${p.lat.toFixed(5)}%7C${p.lon.toFixed(5)}&ggsradius=1200&ggslimit=10&ggsnamespace=6&prop=imageinfo&iiprop=url%7Cextmetadata%7Cmime&iiurlwidth=480`;
+    const pages = Object.values((await (await fetchRetry(url, { signal }, 1)).json()).query?.pages || {});
+    for (const pg of pages) {
+      const ii = pg.imageinfo?.[0];
+      if (!ii?.thumburl || ii.mime !== 'image/jpeg' || !/^https:/.test(ii.thumburl) || !/^https:/.test(ii.descriptionurl)) continue;
+      const m = ii.extmetadata || {};
+      seen.set(pg.pageid, { thumb: ii.thumburl, page: ii.descriptionurl, title: pg.title.replace(/^File:|\.\w+$/g, ''), author: plain(m.Artist?.value).slice(0, 60) || 'Autor en Commons', license: plain(m.LicenseShortName?.value) || 'ver licencia' });
+    }
+  }
+  return [...seen.values()].slice(0, 12);
+}

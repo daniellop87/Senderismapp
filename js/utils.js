@@ -1,4 +1,5 @@
 // Utilidades generales
+import { saveFile } from './native.js';
 
 const R = 6371008.8; // radio terrestre medio (m)
 const toRad = (d) => (d * Math.PI) / 180;
@@ -97,18 +98,7 @@ export function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-export function downloadFile(name, content, mime) {
-  const blob = new Blob([content], { type: mime });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => {
-    URL.revokeObjectURL(a.href);
-    a.remove();
-  }, 1000);
-}
+export const downloadFile = (name, content, mime) => saveFile(name, new Blob([content], { type: mime }));
 
 export function slugify(s) {
   return (s || 'ruta').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'ruta';

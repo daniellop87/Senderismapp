@@ -27,7 +27,7 @@ export function currentPosition(timeout = 15000) {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) return reject(new Error('Sin geolocalización'));
     navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, ele: p.coords.altitude, accuracy: p.coords.accuracy, ts: p.timestamp }),
       (e) => reject(new Error(e.code === 1 ? 'Permiso de ubicación denegado' : 'No se pudo obtener tu ubicación')),
       { enableHighAccuracy: false, timeout, maximumAge: 300000 },
     );

@@ -1,5 +1,6 @@
 // Grabación de tracks con GPS y seguimiento de posición
 import { haversine } from './utils.js';
+import { watchPosition } from './native.js';
 import { getRecording, setRecording } from './storage.js';
 
 export class Recorder {
@@ -33,21 +34,14 @@ export class Recorder {
   watch() {
     this.watchers++;
     if (this.watchId != null) return;
-    if (!('geolocation' in navigator)) {
-      this.onError?.('Este dispositivo no tiene GPS / geolocalización');
-      return;
-    }
-    this.watchId = navigator.geolocation.watchPosition(
-      (pos) => this.handle(pos),
-      (err) => this.onError?.(err.code === 1 ? 'Permiso de ubicación denegado' : 'No se puede obtener la ubicación'),
-      { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 },
-    );
+    // watchId guarda la función que detiene el seguimiento (en Android sigue con la pantalla apagada)
+    this.watchId = watchPosition((pos) => this.handle(pos), (msg) => this.onError?.(msg));
   }
 
   unwatch(force = false) {
     this.watchers = force ? 0 : Math.max(0, this.watchers - 1);
     if (this.watchers === 0 && this.watchId != null && this.state !== 'recording') {
-      navigator.geolocation.clearWatch(this.watchId);
+      this.watchId();
       this.watchId = null;
     }
   }

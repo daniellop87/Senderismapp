@@ -44,7 +44,7 @@ export const CATALOG = [
     ],
   },
   {
-    id: 'pedraforca', features: ['cima', 'refugio', 'mirador', 'bosque', 'alta'], access: { mode: 'car', text: 'En coche desde Saldes por la pista asfaltada del Mirador de Gresolet hasta el refugio. En verano puede haber restricciones de acceso.' }, km: 6.2, up: 823, level: 'Moderada', name: 'Pedraforca: Pollegó Superior', region: 'Prepirineo', area: 'Saldes · Berguedà',
+    id: 'pedraforca', features: ['cima', 'refugio', 'mirador', 'bosque', 'alta'], access: { mode: 'car', text: 'En coche desde Saldes por la pista asfaltada del Mirador de Gresolet hasta el refugio. En verano puede haber restricciones de acceso.' }, km: 6.2, up: 823, level: 'Difícil', name: 'Pedraforca: Pollegó Superior', region: 'Prepirineo', area: 'Saldes · Berguedà',
     summary: 'La montaña más emblemática de Cataluña. Desde el refugio Lluís Estasen hasta la cima norte (2.506 m). Tramo final con trepadas fáciles y patio: no apto si hay vértigo.',
     outback: true,
     waypoints: [
@@ -62,7 +62,7 @@ export const CATALOG = [
     ],
   },
   {
-    id: 'puigmal-nuria', features: ['cima', 'mirador', 'alta'], access: { mode: 'train', text: 'En coche hasta Queralbs (o Ribes de Freser) y desde allí cremallera hasta Núria: a Núria no se puede subir en coche.', parking: { lat: 42.35137, lng: 2.16566, name: 'Estación del cremallera de Queralbs' } }, km: 9.0, up: 941, level: 'Moderada', name: 'Puigmal desde Núria', region: 'Pirineo', area: 'Vall de Núria · Ripollès',
+    id: 'puigmal-nuria', features: ['cima', 'mirador', 'alta'], access: { mode: 'train', text: 'En coche hasta Queralbs (o Ribes de Freser) y desde allí cremallera hasta Núria: a Núria no se puede subir en coche.', parking: { lat: 42.35137, lng: 2.16566, name: 'Estación del cremallera de Queralbs' } }, km: 9.0, up: 941, level: 'Difícil', name: 'Puigmal desde Núria', region: 'Pirineo', area: 'Vall de Núria · Ripollès',
     summary: 'Cima de 2.913 m sobre la frontera. Subida constante por prados alpinos desde el santuario, al que se llega en cremallera.',
     outback: true,
     waypoints: [
@@ -98,7 +98,7 @@ export const CATALOG = [
     ],
   },
   {
-    id: 'la-mola', features: ['cima', 'patrimonio', 'mirador'], access: { mode: 'car', text: 'En coche hasta el aparcamiento de Can Robert, en la carretera de Matadepera a Talamanca.' }, km: 3.7, up: 444, level: 'Fácil', name: 'La Mola desde Can Robert', region: 'Interior', area: 'Sant Llorenç del Munt · Vallès',
+    id: 'la-mola', features: ['cima', 'patrimonio', 'mirador'], access: { mode: 'car', text: 'En coche hasta el aparcamiento de Can Robert, en la carretera de Matadepera a Talamanca.' }, km: 3.7, up: 444, level: 'Moderada', name: 'La Mola desde Can Robert', region: 'Interior', area: 'Sant Llorenç del Munt · Vallès',
     summary: 'Clásico del Vallès hasta el monasterio románico de Sant Llorenç (1.104 m), entre roquedos y la Canal del Llor.',
     outback: true,
     waypoints: [
@@ -145,7 +145,7 @@ export const CATALOG = [
     ],
   },
   {
-    id: 'mont-caro', features: ['cima', 'mirador', 'refugio', 'bosque'], access: { mode: 'car', text: 'En coche desde Roquetes por la carretera de Els Ports hasta el Refugi Caro.' }, km: 2.7, up: 347, level: 'Fácil', name: 'Mont Caro desde el Refugi Caro', region: 'Interior', area: 'Els Ports · Baix Ebre',
+    id: 'mont-caro', features: ['cima', 'mirador', 'refugio', 'bosque'], access: { mode: 'car', text: 'En coche desde Roquetes por la carretera de Els Ports hasta el Refugi Caro.' }, km: 2.7, up: 347, level: 'Moderada', name: 'Mont Caro desde el Refugi Caro', region: 'Interior', area: 'Els Ports · Baix Ebre',
     summary: 'La cima más alta de Els Ports (1.441 m): paisaje kárstico, pinares y vistas al delta del Ebro.',
     outback: true,
     waypoints: [
@@ -164,7 +164,7 @@ export const CATALOG = [
     ],
   },
   {
-    id: 'taga', features: ['cima', 'mirador'], access: { mode: 'car', text: 'En coche hasta el Coll de Jou por la pista desde Ogassa.' }, km: 3.3, up: 392, level: 'Fácil', name: 'El Taga desde el Coll de Jou', region: 'Pirineo', area: 'Ogassa · Ripollès',
+    id: 'taga', features: ['cima', 'mirador'], access: { mode: 'car', text: 'En coche hasta el Coll de Jou por la pista desde Ogassa.' }, km: 3.3, up: 392, level: 'Moderada', name: 'El Taga desde el Coll de Jou', region: 'Pirineo', area: 'Ogassa · Ripollès',
     summary: 'Cima herbosa de 2.040 m, muy aérea y con vistas a Núria, el Puigmal y el Canigó. Corta y agradecida.',
     outback: true,
     waypoints: [
@@ -173,7 +173,7 @@ export const CATALOG = [
     ],
   },
   {
-    id: 'la-mola-circular', km: 4.6, up: 448, level: 'Fácil', features: ['cima', 'patrimonio', 'mirador'],
+    id: 'la-mola-circular', km: 4.6, up: 448, level: 'Moderada', features: ['cima', 'patrimonio', 'mirador'],
     access: { mode: 'car', text: 'En coche hasta el aparcamiento de Can Robert, en la carretera de Matadepera a Talamanca.' },
     name: 'La Mola y el Morral del Drac (circular)', region: 'Interior', area: 'Sant Llorenç del Munt · Vallès',
     summary: 'Variante circular de La Mola: subida al monasterio y vuelta por el Morral del Drac, una de las formas rocosas más curiosas del parque.',

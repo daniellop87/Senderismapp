@@ -10,6 +10,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <script>try{document.documentElement.dataset.theme=JSON.parse(localStorage.getItem('senderismapp.prefs.v1')||'{}').theme||'dark'}catch(e){}</script>
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/mobile.css">
 </head>
@@ -133,7 +134,7 @@
 
         <details data-sec="puntos" class="roundtrip" id="roundtrip">
           <summary><svg><use href="#i-loop"/></svg> Ruta circular automática</summary>
-          <p class="small muted">Elige la distancia y se genera una vuelta por senderos que empieza y acaba en el mismo sitio: el primer punto de la ruta, tu posición o el centro del mapa.</p>
+          <p class="small muted">Elige la distancia y te propongo hasta tres vueltas por senderos. Cada una empieza y acaba en el mismo sitio: el primer punto de la ruta, tu posición o el centro del mapa.</p>
           <div class="field row">
             <label for="rt-km">Distancia</label>
             <input type="range" id="rt-km" min="3" max="40" step="1" value="10">
@@ -148,10 +149,11 @@
           </div>
           <div class="toolbar">
             <button class="btn primary grow" id="btn-rt"><svg><use href="#i-loop"/></svg> Generar</button>
-            <button class="btn" id="btn-rt-again" hidden>Otra variante</button>
+            <button class="btn" id="btn-rt-again" hidden>Otras tres</button>
           </div>
         </details>
 
+        <div class="chips rt-options" id="rt-options" data-sec="resumen puntos" hidden></div>
         <div data-sec="resumen terreno salida" id="route-summary" hidden>
           <div data-sec="resumen" class="route-source" id="route-source" hidden></div>
           <div data-sec="resumen" class="shape" id="shape"></div>
@@ -228,6 +230,7 @@
               <input type="datetime-local" id="weather-date" class="small-input">
             </div>
             <div id="daylight" class="daylight small" hidden></div>
+            <ul id="wx-alerts" class="wx-alerts"></ul>
             <div id="weather" class="weather small muted">—</div>
           </div>
 
@@ -249,7 +252,12 @@
             <button class="btn primary grow" id="btn-save"><svg><use href="#i-save"/></svg> Guardar</button>
             <button class="btn" id="btn-gpx"><svg><use href="#i-download"/></svg> GPX</button>
             <button class="btn" id="btn-share"><svg><use href="#i-share"/></svg> Compartir</button>
-            <button class="btn" id="btn-offline"><svg><use href="#i-offline"/></svg> <span>Offline</span></button>
+            <button class="btn" id="btn-offline"><svg><use href="#i-offline"/></svg> <span>Preparar salida</span></button>
+          </div>
+          <ul id="trip-steps" class="trip-steps" data-sec="resumen" hidden></ul>
+          <div data-sec="resumen" class="breakdown">
+            <div class="bd-head"><h4>Fotos de la zona</h4><button class="link-btn" id="btn-area">Ver fotos</button></div>
+            <div class="area-photos" id="area-photos"></div>
           </div>
         </div>
 
@@ -301,6 +309,14 @@
         <p id="saved-empty" class="hint">Aún no tienes rutas guardadas. Planifica una y pulsa <b>Guardar</b>, o importa un GPX.</p>
         <div class="field">
           <div class="divider"></div>
+          <h4>Copia de seguridad</h4>
+          <p class="small muted" id="backup-info"></p>
+          <div class="toolbar">
+            <button class="btn" id="btn-backup"><svg><use href="#i-download"/></svg> Guardar copia</button>
+            <label class="btn" for="backup-file"><svg><use href="#i-upload"/></svg> Restaurar</label>
+            <input type="file" id="backup-file" accept=".json,application/json" hidden>
+          </div>
+          <div class="divider"></div>
           <h4>Mapas sin conexión</h4>
           <p class="small muted" id="offline-info">—</p>
           <div class="toolbar">
@@ -329,6 +345,7 @@
         </div>
         <p class="small muted" id="rec-status"></p>
         <button class="btn" id="btn-rec-home"><svg><use href="#i-home"/></svg> Cómo volver al inicio</button>
+        <button class="btn danger sos-open" id="btn-rec-sos">Emergencia: 112 y mi posición</button>
       </section>
 
       <footer class="panel-foot small muted">
@@ -343,6 +360,7 @@
 
     <!-- Controles flotantes -->
     <div id="map-fabs">
+      <button class="fab sos-open" id="fab-sos" title="Emergencia" aria-label="Emergencia">SOS</button>
       <button class="fab" id="fab-undo" title="Deshacer" aria-label="Deshacer" hidden><svg><use href="#i-undo"/></svg></button>
       <button class="fab" id="btn-locate" title="Mi ubicación"><svg><use href="#i-locate"/></svg></button>
       <button class="fab" id="btn-layers" title="Capas"><svg><use href="#i-layers"/></svg></button>
@@ -367,6 +385,10 @@
 
     <!-- HUD de navegación -->
     <section id="nav-hud" class="glass" hidden>
+      <div id="nav-turn" role="status" hidden>
+        <svg id="nt-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5M6 11l6-6 6 6"/></svg>
+        <div><b id="nt-dist"></b><span id="nt-text"></span></div>
+      </div>
       <div class="nav-row">
         <div><span class="v" id="nav-left">–</span><span class="l">Restante</span></div>
         <div><span class="v" id="nav-eta">–</span><span class="l">Llegada</span></div>
@@ -399,6 +421,24 @@
         <button class="btn" id="lb-close">Cerrar</button>
       </div>
     </div>
+    <dialog id="sos" aria-labelledby="sos-title">
+      <h2 id="sos-title">Emergencia</h2>
+      <a class="btn sos-call" href="tel:112">Llamar al 112</a>
+      <p class="muted">Tu posición, para dictarla o enviarla:</p>
+      <div id="sos-coords" class="sos-coords"></div>
+      <p class="small muted" id="sos-detail"></p>
+      <div class="toolbar">
+        <a class="btn grow" id="sos-sms" href="#">SMS</a>
+        <button class="btn grow" id="sos-share">Compartir</button>
+        <button class="btn grow" id="sos-copy">Copiar</button>
+      </div>
+      <ul class="small muted">
+        <li>El 112 funciona con la red de cualquier operador, aunque la tuya no tenga cobertura.</li>
+        <li>Si no hay voz, prueba a enviar un SMS: necesita menos señal.</li>
+        <li>Señal internacional de socorro: 6 toques de silbato o destellos en un minuto, un minuto de pausa y repetir.</li>
+      </ul>
+      <button class="btn grow" id="sos-close">Cerrar</button>
+    </dialog>
     <div id="toast" role="status" aria-live="polite"></div>
     <div id="loading" hidden><div class="spinner"></div><span id="loading-text">Calculando ruta…</span></div>
   </div>
