@@ -39,9 +39,13 @@ const PKG = 'io.github.daniellop87.senderismapp';
   check('caché sin conexión', await js(`Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((r) => setTimeout(() => r(false), 12000))])`));
   check('mapas en la caché', await js(`(async () => {
     const u = 'https://a.tile.opentopomap.org/10/517/381.png';
-    await fetch(u, { mode: 'no-cors' });
-    for (const k of await caches.keys()) if (await (await caches.open(k)).match(u)) return true;
-    return false; })()`).catch((e) => { console.log(e.message); return false; }));
+    for (let i = 0; i < 8 && !navigator.serviceWorker.controller; i++) await new Promise((r) => setTimeout(r, 1000));
+    const res = await fetch(u, { mode: 'no-cors' });
+    for (let i = 0; i < 5; i++) {
+      for (const k of await caches.keys()) if (await (await caches.open(k)).match(u)) return true;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    throw new Error('controlador: ' + !!navigator.serviceWorker.controller + ', respuesta: ' + res.type + ' ' + res.status); })()`).catch((e) => { console.log(e.message); return false; }));
   let k = 0;
   const walk = async (n) => { for (let i = 0; i < n; i++) { adb(`emu geo fix 2.0186 ${(41.6406 + 0.0002 * k++).toFixed(5)} 500`); await sleep(1500); } };
   const points = () => js(`(JSON.parse(localStorage.getItem('senderismapp.recording.v1') || '{}').points || []).length`);
