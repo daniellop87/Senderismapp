@@ -41,22 +41,34 @@ El IGN publica sus mapas bajo CC BY 4.0: confirma las condiciones del servicio a
 
 `baseMaps` tiene la forma `{ topo: { name, url, subdomains, maxNative, attribution }, ... }`. Incluye siempre la clave `topo`.
 
-## 4. Pagos (Paddle: actúa como vendedor y liquida el IVA)
-1. Crea la cuenta, un producto y tres precios (anual con 7 días de prueba, mensual y pago único).
-2. Aprueba tu dominio y copia el token de cliente y los ids de precio en `js/config.js` → `paddle`.
+## 4. Pagos (todo con Stripe)
+Se usa **Stripe Managed Payments**: Stripe figura como vendedor, calcula y declara el IVA y atiende los pagos.
+1. Activa Managed Payments en el panel de Stripe (España está entre los países admitidos).
+2. Crea un producto con código fiscal de software para uso personal (p. ej. `txcd_10103000`) y tres precios:
+   anual y mensual (recurrentes) y uno de pago único. Marca los tres como **impuesto incluido**: por defecto
+   Stripe suma el IVA encima del precio.
+3. Activa el portal de clientes (Billing → Customer portal) para cambiar la tarjeta y darse de baja.
+4. Crea una clave restringida con escritura en Checkout Sessions y Customer portal, y lectura en
+   Subscriptions, PaymentIntents y Charges.
 
-## 5. Servidor de licencias
+Coste por venta según stripe.com/es (tarjeta europea estándar): 1,5 % + 0,25 € por el cobro, 3,5 % por Managed
+Payments y 0,7 % en suscripciones. Con `STRIPE_MANAGED=false` te ahorras el 3,5 %, pero el IVA es cosa tuya.
+
+## 5. Servidor de pagos y licencias
 ```bash
 node server/keys.mjs                      # la pública va en js/config.js → pro.publicKey
-sudo nano /etc/senderal/api.env           # la privada y las claves de Paddle y Open-Meteo
+sudo nano /etc/senderal/api.env           # la privada, la clave y los precios de Stripe y la clave de Open-Meteo
 sudo systemctl enable --now senderal-api
 ```
-Permisos de la clave de Paddle: solo lectura de transacciones, suscripciones y ajustes.
 (`worker.js` y `wrangler.toml` sirven como alternativa si algún día prefieres Cloudflare Workers.)
 
 ## 6. Probar y encender
-Con `environment: 'sandbox'`, compra con una tarjeta de prueba, comprueba que se activa, cancela y comprueba que caduca.
-Después cambia a producción y pon `pro.enabled: true`.
+Con la clave de pruebas (`sk_test_…`) y `pro.enabled: true` en un servidor de pruebas: compra con la tarjeta
+`4242 4242 4242 4242`, comprueba que se activa, cancela desde la app y que caduca. Confirma que la prueba de 7 días
+funciona con Managed Payments. Después pon las claves y precios reales.
+
+- Si reembolsas una suscripción, **cancélala también** en Stripe: el reembolso solo no quita Pro.
+- Si alguien pierde su código, está en el panel de Stripe: es el identificador de su sesión de pago (`cs_live_…`).
 
 ## Límites conocidos
 - La comprobación está en el navegador: alguien con conocimientos puede saltársela. Para una app de este precio suele

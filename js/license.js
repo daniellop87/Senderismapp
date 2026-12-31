@@ -36,10 +36,14 @@ async function store(token) {
   current = data;
 }
 
-/** Canjea el código de compra (identificador de la transacción). */
+/** Canjea el código de compra (la sesión de pago de Stripe) y lo guarda para enseñarlo luego. */
 export async function activate(code) {
   await store((await call('/activate', { code: code.trim() })).token);
+  localStorage.setItem(`${KEY}.code`, code.trim());
 }
+export const purchaseCode = () => localStorage.getItem(`${KEY}.code`) || '';
+/** Dirección del portal de Stripe para gestionar o cancelar la suscripción. */
+export const portalUrl = async () => (await call('/portal', { token: localStorage.getItem(KEY) })).url;
 
 /** Carga la licencia guardada y la renueva si caduca en menos de una semana. */
 export async function initLicence() {

@@ -9,11 +9,6 @@ export const CONFIG = {
     publicKey: null, // clave pública (JWK) que genera server/keys.mjs
     buyUrl: 'comprar.html',
   },
-  paddle: {
-    environment: 'sandbox', // 'production' cuando esté verificado
-    clientToken: '', // token público de Paddle (live_… o test_…)
-    prices: { yearly: '', monthly: '', lifetime: '' },
-  },
   plans: {
     yearly: { label: 'Anual', price: '19,99 €', note: 'al año · 7 días de prueba' },
     monthly: { label: 'Mensual', price: '3,49 €', note: 'al mes' },

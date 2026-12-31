@@ -1,5 +1,5 @@
 [Unit]
-Description=Senderal: servidor de licencias
+Description=Senderal: servidor de pagos y licencias
 After=network-online.target
 Wants=network-online.target
 

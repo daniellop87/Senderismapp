@@ -98,26 +98,41 @@ test('no se puede publicar de pago con servicios no aptos para vender', () => {
   for (const host of ['api.open-meteo.com', 'brouter.de', 'nominatim.openstreetmap.org', 'overpass-api.de', 'overpass.kumi.systems', 'maps.mail.ru', 'router.project-osrm.org', 'routing.openstreetmap.de']) assert.ok(!used.includes(host), host);
   assert.ok(p.baseMaps?.topo, 'faltan mapas propios');
   assert.ok(p.overlays, 'faltan capas propias');
-  assert.ok(CONFIG.pro.api && CONFIG.pro.publicKey && CONFIG.paddle.clientToken);
+  assert.ok(CONFIG.pro.api && CONFIG.pro.publicKey);
   assert.ok(!read('legal.html').includes('class="todo"'), 'legal.html sin completar');
 });
 
-test('licencias: activar, verificar, renovar y rechazar', async () => {
+test('Stripe: pagar, activar, renovar, dar de baja y rechazar', async () => {
   const k = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const pub = await crypto.subtle.exportKey('jwk', k.publicKey);
-  const env = { PADDLE_API: 'https://paddle.test', PADDLE_API_KEY: 'x', ALLOWED_ORIGIN: 'https://app.test', PRICE_LIFETIME: 'pri_life', SIGNING_KEY: JSON.stringify(await crypto.subtle.exportKey('jwk', k.privateKey)) };
-  const end = new Date(Date.now() + 30 * 86400000).toISOString();
-  const db = { status: 'active', refunds: [], price: 'pri_life' };
+  const env = { STRIPE_SECRET_KEY: 'sk_test_x', ALLOWED_ORIGIN: 'https://app.test', APP_URL: 'https://app.test/', PRICE_YEARLY: 'price_y', PRICE_LIFETIME: 'price_l', SIGNING_KEY: JSON.stringify(await crypto.subtle.exportKey('jwk', k.privateKey)) };
+  const end = Math.floor(Date.now() / 1000) + 30 * 86400;
+  const db = { status: 'active', charge: { refunded: false }, app: 'senderal' };
+  const sent = [];
   const real = globalThis.fetch;
-  globalThis.fetch = async (u) => {
-    const path = new URL(u).pathname;
-    const data = path.startsWith('/transactions/') ? { status: 'completed', subscription_id: path.includes('life') ? null : 'sub_1', items: [{ price: { id: db.price } }] }
-      : path === '/adjustments' ? db.refunds : { status: db.status, current_billing_period: { ends_at: end } };
-    return new Response(JSON.stringify({ data }));
+  globalThis.fetch = async (u, o) => {
+    const path = new URL(u).pathname.replace('/v1', '');
+    const out = (x) => new Response(JSON.stringify(x));
+    if (path === '/checkout/sessions') { sent.push(new URLSearchParams(o.body)); return out({ url: 'https://checkout.stripe.test/x' }); }
+    if (path === '/billing_portal/sessions') return out({ url: 'https://billing.stripe.test/p' });
+    if (path.startsWith('/checkout/sessions/')) {
+      const life = path.includes('life');
+      return out({ status: 'complete', payment_status: life ? 'paid' : 'no_payment_required', metadata: { app: db.app, plan: life ? 'lifetime' : 'yearly' }, subscription: life ? null : 'sub_1', payment_intent: life ? { latest_charge: db.charge } : null });
+    }
+    return out({ status: db.status, customer: 'cus_1', items: { data: [{ current_period_end: end }] } });
   };
   const post = async (path, body) => { const r = await worker.fetch(new Request(`https://api.test${path}`, { method: 'POST', body: JSON.stringify(body) }), env); return [r.status, await r.json()]; };
+  const SUB = 'cs_test_0123456789abc', LIFE = 'cs_test_life123456789';
   try {
-    const [code, { token }] = await post('/activate', { code: 'txn_0123456789abc' });
+    assert.equal((await post('/checkout', { plan: 'yearly' }))[1].url, 'https://checkout.stripe.test/x');
+    assert.equal(sent[0].get('mode'), 'subscription');
+    assert.equal(sent[0].get('managed_payments[enabled]'), 'true');
+    assert.equal(sent[0].get('subscription_data[trial_period_days]'), '7');
+    assert.equal(sent[0].get('success_url'), 'https://app.test/#activate={CHECKOUT_SESSION_ID}');
+    await post('/checkout', { plan: 'lifetime' });
+    assert.equal(sent[1].get('mode'), 'payment');
+    assert.equal((await post('/checkout', { plan: 'gratis' }))[0], 400);
+    const [code, { token }] = await post('/activate', { code: SUB });
     assert.equal(code, 200);
     assert.equal((await verifyToken(token, pub)).sub, 'sub_1');
     assert.equal((await verifyToken(token, pub, Date.now() + 60 * 86400000)).expired, true);
@@ -125,13 +140,17 @@ test('licencias: activar, verificar, renovar y rechazar', async () => {
     assert.equal(await verifyToken(`${body}x.${sig}`, pub), null);
     assert.equal((await post('/refresh', { token }))[0], 200);
     assert.equal((await post('/refresh', { token: `${body}x.${sig}` }))[0], 400);
+    assert.equal((await post('/portal', { token }))[1].url, 'https://billing.stripe.test/p');
+    db.status = 'past_due';
+    const late = await verifyToken((await post('/refresh', { token }))[1].token, pub);
+    assert.ok(late.exp < end);
     db.status = 'canceled';
     assert.equal((await post('/refresh', { token }))[0], 402);
-    assert.equal((await post('/activate', { code: 'txn_life123456789' }))[0], 200);
-    db.price = 'pri_otro';
-    assert.equal((await post('/activate', { code: 'txn_life123456789' }))[0], 402);
-    db.price = 'pri_life'; db.refunds = [{ action: 'refund', status: 'approved' }];
-    assert.equal((await post('/activate', { code: 'txn_life123456789' }))[0], 402);
+    assert.equal((await post('/activate', { code: LIFE }))[0], 200);
+    db.charge = { refunded: true };
+    assert.equal((await post('/activate', { code: LIFE }))[0], 402);
+    db.charge = { refunded: false }; db.app = 'otra';
+    assert.equal((await post('/activate', { code: LIFE }))[0], 402);
     assert.equal((await post('/activate', { code: '../x' }))[0], 400);
   } finally {
     globalThis.fetch = real;

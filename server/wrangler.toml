@@ -3,6 +3,8 @@ main = "worker.js"
 compatibility_date = "2026-12-01"
 
 [vars]
-PADDLE_API = "https://sandbox-api.paddle.com" # en producción: https://api.paddle.com
 ALLOWED_ORIGIN = "https://tudominio.com"
-PRICE_LIFETIME = "" # id del precio de pago único (pri_…)
+APP_URL = "https://tudominio.com/"
+PRICE_YEARLY = "" # ids de precio de Stripe (price_…)
+PRICE_MONTHLY = ""
+PRICE_LIFETIME = ""

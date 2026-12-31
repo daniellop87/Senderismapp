@@ -1,4 +1,4 @@
-// Página de compra: planes y pasarela de Paddle.
+// Página de compra: planes y pago con Stripe.
 import { CONFIG, PRO_FEATURES } from './config.js';
 
 const el = (id) => document.getElementById(id);
@@ -19,28 +19,21 @@ el('choose').replaceChildren(...Object.entries(CONFIG.plans).map(([id, p]) => {
 }));
 render();
 
-const { paddle } = CONFIG;
-if (!CONFIG.pro.enabled || !paddle.clientToken) {
+if (!CONFIG.pro.enabled) {
   el('msg').textContent = 'Pro todavía no está a la venta: ahora mismo la app completa es gratis.';
 } else {
-  const s = document.createElement('script');
-  s.src = 'https://cdn.paddle.com/paddle/v2/paddle.js';
-  s.onload = () => {
-    if (paddle.environment === 'sandbox') window.Paddle.Environment.set('sandbox');
-    window.Paddle.Initialize({
-      token: paddle.clientToken,
-      eventCallback: (e) => {
-        if (e.name !== 'checkout.completed') return;
-        const code = e.data.transaction_id;
-        el('msg').textContent = `Gracias. Tu código de activación es ${code}: guárdalo para usarlo en otros dispositivos.`;
-        const a = Object.assign(document.createElement('a'), { className: 'btn main', href: `./#activate=${code}`, textContent: 'Activar Pro en este dispositivo' });
-        el('buy').replaceWith(a);
-        window.Paddle.Checkout.close();
-      },
-    });
-    el('buy').disabled = false;
-    el('buy').onclick = () => window.Paddle.Checkout.open({ items: [{ priceId: paddle.prices[plan], quantity: 1 }] });
+  el('buy').disabled = false;
+  el('buy').onclick = async () => {
+    el('buy').disabled = true;
+    el('msg').textContent = 'Abriendo el pago seguro de Stripe…';
+    try {
+      const res = await fetch(`${CONFIG.pro.api}/checkout`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ plan }) });
+      const data = await res.json();
+      if (!res.ok || !data.url) throw new Error(data.error);
+      location.href = data.url;
+    } catch (e) {
+      el('msg').textContent = e.message || 'No se pudo abrir el pago. Prueba más tarde.';
+      el('buy').disabled = false;
+    }
   };
-  s.onerror = () => { el('msg').textContent = 'No se pudo cargar la pasarela de pago. Prueba más tarde.'; };
-  document.head.append(s);
 }

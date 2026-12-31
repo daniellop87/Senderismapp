@@ -152,6 +152,8 @@ function meteo(u) {
       await p.tap('#pro-close');
       await p.evaluate(() => document.querySelector('#btn-offline-area').click()); ok('descarga bloqueada sin licencia', await p.isVisible('#pro'));
       await p.goto(`${base}comprar.html`); await p.waitForSelector('#choose button'); ok('página de compra', /19,99/.test(await p.textContent('#price'))); await p.shot('comprar');
+      await p.route(`${base}api/checkout`, (r) => r.fulfill({ json: { url: `${base}legal.html` } }));
+      await p.tap('#buy'); await p.waitForURL(/legal\.html/); ok('comprar lleva al pago', true);
     },
     async 'tema claro y ordenador'() {
       const m = await open(390, 844, R, { theme: 'light' }); await m.route1(); await m.tab('plan'); await m.shot('claro'); ok('tema claro', (await m.evaluate(() => getComputedStyle(document.querySelector('#panel')).backgroundColor)) === 'rgb(255, 255, 255)');

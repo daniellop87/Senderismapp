@@ -1,6 +1,6 @@
 // Ventana de Pro y activación.
 import { CONFIG, PRO_FEATURES } from './config.js';
-import { activate, hasPro, initLicence, licence, proEnabled } from './license.js';
+import { activate, hasPro, initLicence, licence, portalUrl, proEnabled, purchaseCode } from './license.js';
 import { isNative, PUBLIC_URL } from './native.js';
 
 const el = (id) => document.getElementById(id);
@@ -15,7 +15,8 @@ export function showPro(feature) {
   }));
   const active = licence() && !licence().expired;
   el('pro-buy').hidden = el('pro-form').hidden = !!active;
-  el('pro-status').textContent = active ? 'Tienes Pro activado en este dispositivo.' : '';
+  el('pro-status').textContent = active ? `Tienes Pro activado en este dispositivo.${purchaseCode() ? ` Guarda tu código para otros dispositivos: ${purchaseCode()}` : ''}` : '';
+  el('pro-manage').hidden = !(active && licence().sub.startsWith('sub_'));
   // En la app de Android no se enlaza la compra: las normas de Google Play lo restringen
   if (isNative()) el('pro-buy').hidden = true;
   el('pro').showModal();
@@ -38,15 +39,19 @@ export async function initPro(toast, onChange) {
     el('pro-status').textContent = 'Comprobando…';
     try {
       await activate(code);
-      el('pro').close();
-      toast('Pro activado. ¡Gracias!', 4000);
       onChange?.();
+      el('pro').close();
+      showPro(); // enseña el código para que lo guarde
+      toast('Pro activado. ¡Gracias!', 4000);
     } catch (e) { el('pro-status').textContent = e.message; }
+  };
+  el('pro-manage').onclick = async () => {
+    try { window.open(await portalUrl(), isNative() ? '_blank' : '_self'); } catch (e) { el('pro-status').textContent = e.message; }
   };
   el('pro-form').onsubmit = (e) => { e.preventDefault(); redeem(el('pro-code').value); };
   await initLicence();
   onChange?.();
   // Vuelta desde la página de compra
-  const m = location.hash.match(/^#activate=(txn_\w+)$/);
+  const m = location.hash.match(/^#activate=(cs_(?:test|live)_\w+)$/);
   if (m) { history.replaceState(null, '', location.pathname); showPro(); await redeem(m[1]); }
 }
