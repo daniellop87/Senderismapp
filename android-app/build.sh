@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 CODE="${1:-1}"
 rm -rf www android
 mkdir www
-cp -r ../index.html ../legal.html ../sw.js ../version.json ../manifest.webmanifest ../css ../js ../icons ../vendor www/
+cp -r ../index.html ../legal.html ../comprar.html ../sw.js ../version.json ../manifest.webmanifest ../css ../js ../icons ../vendor www/
 [ -d node_modules ] || npm ci --no-audit --no-fund
 cp node_modules/@capacitor/core/dist/capacitor.js www/
 sed -i 's#<head>#<head>\n  <script src="capacitor.js"></script>#' www/index.html

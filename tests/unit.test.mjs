@@ -156,3 +156,9 @@ test('Stripe: pagar, activar, renovar, dar de baja y rechazar', async () => {
     globalThis.fetch = real;
   }
 });
+
+test('la app de Android lleva todo lo que su caché sin conexión espera', () => {
+  const files = [...read('sw.js').match(/APP_FILES = \[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  const copied = read('android-app/build.sh').match(/^cp -r (.*) www\/$/m)[1].split(' ').map((f) => f.replace('../', ''));
+  for (const f of files) if (f !== './') assert.ok(copied.includes(f.split('/')[0]), f);
+});
