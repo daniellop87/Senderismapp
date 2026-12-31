@@ -7,6 +7,16 @@ const adb = (c) => sh(`adb ${c}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PKG = 'io.github.daniellop87.senderismapp';
 (async () => {
+  // Un emulador recién arrancado reinicia los servicios de Google, y Android cierra las apps que dependen
+  // de ellos (entre otras, cualquiera con WebView). Se espera a que lleven un rato sin reiniciarse.
+  const gms = () => sh('adb shell pidof com.google.android.gms.persistent || true');
+  for (let last = gms(), since = Date.now(), t0 = since; ; await sleep(5000)) {
+    const now = gms();
+    if (now !== last) { last = now; since = Date.now(); }
+    const up = Number(adb('shell cat /proc/uptime').split(' ')[0]);
+    if (now && up > 240 && Date.now() - since > 90000) break;
+    if (Date.now() - t0 > 420000) { console.log('los servicios de Google no se estabilizan; se prueba igualmente'); break; }
+  }
   // Registro completo desde el principio: si Android cierra la app, aquí queda el motivo
   adb('logcat -c');
   spawn('adb', ['logcat', '-v', 'time'], { stdio: ['ignore', fs.openSync(LOG, 'w'), 'ignore'] }).unref();
