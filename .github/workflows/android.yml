@@ -22,8 +22,8 @@ jobs:
     strategy: # DIAGNÓSTICO temporal
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6]
-        ram: [2048M, 4096M]
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
+        ram: [4096M]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

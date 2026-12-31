@@ -58,8 +58,15 @@ const PKG = 'io.github.daniellop87.senderismapp';
   await js(`document.querySelector('.tab[data-tab=record]').click(); document.querySelector('#btn-rec-start').click()`);
   await walk(10);
   const a = await points(); check('graba con la pantalla encendida', a > 2, a);
+  let pid = '';
+  const why = () => {
+    console.log(`--- arranques y cierres de la app\n${sh(`grep -E "Killing [0-9]+:${PKG}|Process ${PKG} .*died|Kill '${PKG}'|Start proc [0-9]+:${PKG}" ${LOG} || true`)}`);
+    console.log(`--- errores graves\n${sh(`grep -E "Fatal signal|FATAL EXCEPTION|>>> .* <<<|signal [0-9]+ \\(SIG|Abort message|WIN DEATH.*senderismapp|WATCHDOG|system_server.*crash|Zygote.*exited" ${LOG} | tail -30 || true`)}`);
+    if (pid) console.log(`--- últimas líneas sobre el proceso ${pid}\n${sh(`grep -E "(\\( *${pid}\\)|[ :]${pid}[ :,)])" ${LOG} | grep -vE "AppsFilter|ProcessStats|ImeTracker" | tail -40 || true`)}`);
+  };
   // Estado del proceso cuando la app deja de contestar con la pantalla apagada
   const diagnose = () => {
+    why();
     const run = (title, cmd) => { try { console.log(`--- ${title}\n${sh(cmd)}`); } catch (e) { console.log(`--- ${title}: ${e.message.split('\n')[0]}`); } };
     run('procesos', `adb shell "ps -A -o PID,PPID,STAT,WCHAN,%CPU,NAME | grep -iE 'senderismapp|webview|sandboxed|PID'"`);
     run('hilos ocupados', `adb shell "top -H -b -n 1 | head -25"`);
@@ -73,6 +80,7 @@ const PKG = 'io.github.daniellop87.senderismapp';
     adb('shell input keyevent KEYCODE_SLEEP'); await sleep(3000);
     check(`pantalla apagada (${n})`, /mWakefulness=(Asleep|Dozing)/.test(adb('shell dumpsys power')));
     const off = Date.now();
+    pid = sh(`adb shell pidof ${PKG} || true`);
     console.log('servicio en primer plano:', /isForeground=true/.test(adb(`shell dumpsys activity services ${PKG}`)), '| pid', sh(`adb shell pidof ${PKG} || echo ninguno`));
     await walk(25);
     const c = await points().catch((e) => { console.log(e.message); return null; });
