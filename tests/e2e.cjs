@@ -52,6 +52,7 @@ function meteo(u) {
       if (u.includes('routed-foot')) { const [a, b] = u.match(/foot\/([^?]+)/)[1].split('/').pop().split(';').map((x) => x.split(',').map(Number)); return json({ routes: [{ geometry: { coordinates: [a, [(a[0] + b[0]) / 2, a[1]], b] } }] }); }
       if (u.includes('open-meteo')) return json(meteo(u));
       if (u.includes('overpass') || u.includes('interpreter')) return json({ elements: [{ type: 'node', id: 1, lat: 41.642, lon: 2.017, tags: { natural: 'spring', name: 'Font de prova' } }] });
+      if (u.includes('commons.wikimedia') && u.includes('titles=')) return json({ query: { pages: { 1: { title: 'File:Pica Estats.jpg', imageinfo: [{ thumburl: 'https://upload.wikimedia.org/p.jpg', descriptionurl: 'https://commons.wikimedia.org/wiki/File:Pica_Estats.jpg', extmetadata: { Artist: { value: 'Joan' } } }] } }, normalized: [{ from: 'File:Pica_Estats.jpg', to: 'File:Pica Estats.jpg' }] } });
       if (u.includes('commons.wikimedia')) return json({ query: { pages: { 1: { pageid: 1, title: 'File:Cim.jpg', imageinfo: [{ thumburl: 'https://upload.wikimedia.org/x.jpg', descriptionurl: 'https://commons.wikimedia.org/wiki/File:Cim.jpg', mime: 'image/jpeg', extmetadata: { Artist: { value: '<a href="#">Anna</a>' }, LicenseShortName: { value: 'CC BY-SA 4.0' } } }] } } } });
       if (u.includes('nominatim')) return json({ display_name: 'La Mola', name: 'La Mola', address: {} });
       return r.fulfill({ body: PNG, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } });
@@ -132,7 +133,10 @@ function meteo(u) {
       await q.tap('#btn-area'); await q.waitForSelector('#area-photos a'); ok('fotos con autor y licencia', (await q.textContent('#area-photos a')).includes('Anna · CC BY-SA 4.0'));
     },
     async 'copia de seguridad y catálogo'() {
-      const p = await open(390, 844); await p.tab('explore'); await p.tap('#catalog-list li .t'); await p.route1(); await p.waitForTimeout(500); await p.tap('#btn-save');
+      const p = await open(390, 844); await p.tab('plan'); ok('inicio sencillo', await p.isVisible('#start-explore') && !(await p.isVisible('#sport-grid'))); await p.shot('inicio'); await p.tap('#start-explore'); await p.waitForTimeout(700);
+      ok('tarjetas con imagen y foto acreditada', (await p.locator('#catalog-list .thumb polyline.line').count()) === 18 && /Joan/.test(await p.textContent('#catalog-list li .credit')));
+      const n = () => p.locator('#catalog-list li[data-id]').count(); await p.tap('#quick-chips [data-feature=lagos]'); ok('filtro rápido', (await n()) < 18); await p.tap('#quick-chips [data-feature=lagos]');
+      await p.evaluate(() => { document.querySelector('#panel').style.transition = 'none'; }); await p.shot('explorar'); await p.tap('#catalog-list li .t'); await p.route1(); await p.waitForTimeout(500); await p.tap('#btn-save');
       await p.tab('routes'); await p.waitForTimeout(300); await p.shot('rutas');
       const [d] = await Promise.all([p.waitForEvent('download'), p.tap('#btn-backup')]); const f = await d.path(); const j = JSON.parse(fs.readFileSync(f)); ok('copia creada', j.routes.length === 1 && d.suggestedFilename().endsWith('.json'));
       j.photos = [{ id: 'f1', route: j.routes[0].id, ts: 1, lat: 41, lon: 2, full: `data:image/png;base64,${PNG.toString('base64')}`, thumb: `data:image/png;base64,${PNG.toString('base64')}` }];

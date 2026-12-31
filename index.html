@@ -100,6 +100,12 @@
           <button data-view="terreno">Terreno</button>
           <button data-view="salida">Salida</button>
         </div>
+        <div class="start-cards" id="start-cards" data-sec="puntos">
+          <h3>¿Dónde vamos hoy?</h3>
+          <button class="start-card" id="start-explore"><i>🏔️</i><span><b>Ver rutas con fotos</b>Las clásicas de Cataluña</span></button>
+          <button class="start-card" id="start-search"><i>🔍</i><span><b>Buscar un lugar</b>Un pico, un pueblo, un lago</span></button>
+          <p class="small muted">O toca el mapa para poner el punto de salida.</p>
+        </div>
         <div class="field" data-sec="puntos">
           <label>Deporte / perfil de enrutado</label>
           <div class="sport-grid" id="sport-grid"></div>
@@ -273,7 +279,7 @@
       <!-- EXPLORAR -->
       <section class="tab-page" id="tab-explore">
         <div class="explore-tools">
-          <button class="btn primary grow" id="btn-osm-area"><svg><use href="#i-search"/></svg> Rutas señalizadas en esta zona</button>
+          <button class="btn grow" id="btn-osm-area"><svg><use href="#i-search"/></svg> Rutas señalizadas en esta zona</button>
           <p class="small muted">O toca cualquier punto del mapa para ver las rutas que pasan cerca.</p>
         </div>
         <div id="near-box" hidden>
@@ -283,8 +289,9 @@
         </div>
         <h4>Rutas clásicas de Cataluña</h4>
         <div class="filters">
+          <div class="chips" id="quick-chips"></div>
+          <details id="more-filters"><summary><svg><use href="#i-filter"/></svg> Más filtros <b id="filter-count" hidden></b></summary>
           <div class="filter"><span class="flabel">Zona</span><div class="chips" id="region-chips"></div></div>
-          <details id="more-filters" open><summary><svg><use href="#i-filter"/></svg> Más filtros <b id="filter-count" hidden></b></summary>
           <div class="filter"><span class="flabel">Qué hay en la ruta</span><div class="chips" id="feature-chips"></div></div>
           <div class="filter"><span class="flabel">Tipo de recorrido</span><div class="chips" id="shape-chips"></div></div>
           <div class="filter"><span class="flabel">Dificultad</span><div class="chips" id="level-chips"></div></div>

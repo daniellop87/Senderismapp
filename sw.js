@@ -35,6 +35,7 @@ const APP_FILES = [
   'legal.html',
   'js/native.js',
   'js/turns.js',
+  'js/thumbs.js',
   'js/backup.js',
   'js/update.js',
   'js/sun.js',

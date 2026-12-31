@@ -18,6 +18,7 @@ import { turnsOf, nextTurn } from './turns.js';
 import { createBackup, restoreBackup } from './backup.js';
 import { isNative, PUBLIC_URL, publicBase, shareText, saveFile, canSpeak, say } from './native.js';
 import * as osm from './osmroutes.js';
+import { mapThumb, loadRoutePhotos, routePhoto } from './thumbs.js';
 import { CONFIG } from './config.js';
 import { hasPro, proEnabled } from './license.js';
 import { gate, initPro } from './pro.js';
@@ -281,6 +282,7 @@ function renderWaypointList() {
   const ol = $('#waypoint-list');
   const n = state.waypoints.length;
   $('#wp-empty').hidden = n > 0 || state.mode === 'track';
+  $('#tab-plan').classList.toggle('empty', !n && state.mode !== 'track');
   if (state.mode === 'track') {
     ol.innerHTML = `<li><span class="num start">⤳</span><span class="name">Traza fija (${escapeHtml(state.name || 'importada')})</span>
       <button class="btn" id="btn-to-plan" title="Convertir en ruta editable">Editar</button></li>`;
@@ -678,7 +680,9 @@ function renderSummary() {
   // Trazas importadas o de OSM no traen tipo de vía: no mostrar un desglose vacío
   for (const k of ['waytype', 'surface']) $(`#bar-${k}`).closest('.breakdown').hidden = Object.keys(s.breakdown[k]).every((x) => x === 'unknown');
   const src = state.osmRoute;
-  $('#route-source').hidden = !src;
+  const cat = !src && CATALOG.find((r) => r.id === state.catalogId);
+  $('#route-source').hidden = !src && !cat;
+  if (cat) $('#route-source').textContent = `${cat.summary} ${cat.access?.text || ''}`;
   if (src) $('#route-source').innerHTML = `Ruta señalizada <b>${escapeHtml(src.ref || '')}</b> · ${escapeHtml(src.netLabel)} · datos de OpenStreetMap${src.from && src.to ? `<br>${escapeHtml(src.from)} → ${escapeHtml(src.to)}` : ''}`;
   const hasSac = Object.keys(s.breakdown.sac).some((k) => k !== 'none');
   $('#sac-box').hidden = !hasSac;
@@ -1081,14 +1085,17 @@ function renderSaved() {
   const sp = (id) => sportById(id);
   $('#saved-list').innerHTML = list.map((r) => `
     <li data-id="${r.id}">
+      <div class="card-img">${mapThumb(r.track.map((q) => [q[0], q[1]]), thumbLayer())}</div>
       <div class="t">${sportIcon(sp(r.sport))} ${escapeHtml(r.name)}</div>
       <div class="m">${formatDist(r.stats?.distance)} · ↑${formatElev(r.stats?.up)} · ${r.recorded ? '⏱ ' + formatDuration((r.duration || 0) / 1000) : formatDuration(r.stats?.time)} · ${escapeHtml(r.stats?.difficulty || '')}${r.stats?.shape ? ` · ${SHAPES[r.stats.shape].label}` : ''}
         <br>${new Date(r.updated).toLocaleDateString('es-ES')} ${r.recorded ? '· grabada' : r.mode === 'track' ? '· importada' : ''}</div>
       <div class="a">
         <button class="btn primary" data-act="open">Abrir</button>
-        <button class="btn" data-act="gpx">GPX</button>
-        <button class="btn" data-act="rename">Renombrar</button>
-        <button class="btn danger" data-act="del">Borrar</button>
+        <details class="more"><summary class="btn" aria-label="Más opciones">⋯</summary>
+          <button class="btn" data-act="gpx">GPX</button>
+          <button class="btn" data-act="rename">Renombrar</button>
+          <button class="btn danger" data-act="del">Borrar</button>
+        </details>
       </div>
     </li>`).join('');
   updateOfflineInfo();
@@ -1591,7 +1598,11 @@ const fmtDay = (i) => {
 };
 const chip = (attr, val, label, on) => `<button class="chip ${on ? 'active' : ''}" data-${attr}="${val}">${label}</button>`;
 
+const QUICK = [['level', 'Fácil', '🟢 Fácil'], ['shape', 'circular', '🔁 Circular'], ['feature', 'lagos', '💧 Lagos'], ['feature', 'cima', '⛰️ Cimas'], ['feature', 'playa', '🏖️ Playa'], ['feature', 'bosque', '🌲 Bosque']];
+const thumbLayer = () => BASES.sat || BASES.topo || Object.values(BASES)[0];
 function renderCatalog() {
+  $('#quick-chips').innerHTML = QUICK.map(([attr, val, label]) => chip(attr, val, label, attr === 'feature' ? flt.features.has(val) : attr === 'level' ? flt.levels.has(val) : flt.shape === val)
+    .replace(`data-${attr}="${val}"`, attr === 'shape' && flt.shape === val ? 'data-shape=""' : `data-${attr}="${val}"`)).join('');
   $('#region-chips').innerHTML = chip('region', '', 'Todas', !flt.region) + REGIONS.map((r) => chip('region', r, r, flt.region === r)).join('');
   $('#feature-chips').innerHTML = Object.entries(FEATURES).map(([k, l]) => chip('feature', k, l, flt.features.has(k))).join('');
   $('#shape-chips').innerHTML = chip('shape', '', 'Todos', !flt.shape) + Object.entries(SHAPES).map(([k, v]) => chip('shape', k, v.label, flt.shape === k)).join('');
@@ -1599,7 +1610,7 @@ function renderCatalog() {
   $('#day-chips').innerHTML = [0, 1, 2, 3, 4, 5, 6].map((i) => chip('day', i, fmtDay(i), flt.day === i)).join('');
   $('#good-weather').checked = flt.good;
 
-  const active = flt.features.size + flt.levels.size + (flt.shape ? 1 : 0) + (flt.good ? 1 : 0);
+  const active = flt.features.size + flt.levels.size + (flt.shape ? 1 : 0) + (flt.good ? 1 : 0) + (flt.region ? 1 : 0);
   $('#filter-count').hidden = !active;
   $('#filter-count').textContent = active;
 
@@ -1611,19 +1622,30 @@ function renderCatalog() {
     (!flt.levels.size || flt.levels.has(r.level)) &&
     (!flt.good || (w && w.good)));
   $('#catalog-count').textContent = `${list.length} de ${CATALOG.length} rutas` + (flt.good && !forecast ? ' · cargando previsión…' : '');
-  $('#catalog-list').innerHTML = list.map(({ r, w, shape }) => `
+  $('#catalog-list').innerHTML = list.map(({ r, w, shape }) => {
+    const photo = routePhoto(r.id);
+    const hours = r.km / 4.5 + r.up / 600;
+    const map = mapThumb(decode(CATALOG_TRACKS[r.id] || ''), thumbLayer());
+    return `
     <li data-id="${r.id}">
+      <div class="card-img ${photo ? 'has-photo' : ''}">
+        ${photo ? `<img class="photo" src="${escapeHtml(photo.src)}" alt="${escapeHtml(r.name)}" loading="lazy">` : ''}
+        ${map}
+        <span class="badge lvl ${LEVELS.indexOf(r.level) === 0 ? 'l1' : LEVELS.indexOf(r.level) === 1 ? 'l2' : 'l3'}">${r.level}</span>
+        ${w ? `<span class="badge wxb ${w.good ? '' : 'bad'}">${w.icon} ${Math.round(w.tmax)}°${w.good ? '' : ' · mal día'}</span>` : ''}
+      </div>
+      ${photo ? `<a class="credit" href="${escapeHtml(photo.page)}" target="_blank" rel="noopener">Foto: ${escapeHtml(photo.credit)}</a>` : ''}
       <div class="t">${escapeHtml(r.name)}</div>
       <div class="a">${escapeHtml(r.area)}</div>
-      <p class="d">${escapeHtml(r.summary)}</p>
-      <div class="m">
-        <div>${String(r.km).replace('.', ',')} km</div><div>+${r.up.toLocaleString('es-ES')} m</div>
-        <div><span>${r.level}</span></div>
-        <div class="shape-mini ${shape}">${shapeIcon(shape)}${SHAPES[shape].label}</div>
+      <div class="stats">
+        <div><b>${String(r.km).replace('.', ',')}</b><span>km</span></div>
+        <div><b>${r.up.toLocaleString('es-ES')}</b><span>m subida</span></div>
+        <div><b>${Math.floor(hours)} h ${String(Math.round((hours % 1) * 4) * 15 % 60).padStart(2, '0')}</b><span>aprox.</span></div>
+        <div class="shape-mini ${shape}">${shapeIcon(shape)}<span>${SHAPES[shape].label}</span></div>
       </div>
-      <div class="tags">${(r.features || []).map((f) => `<span>${FEATURES[f]}</span>`).join('')}<span class="acc"><svg><use href="#i-car"/></svg>${ACCESS[r.access?.mode] || 'En coche'}</span></div>
-      ${w ? `<div class="wx ${w.good ? 'good' : 'bad'}"><span class="ic">${w.icon}</span>${fmtDay(flt.day)}: ${w.text.toLowerCase()} · ${Math.round(w.tmin)}° / ${Math.round(w.tmax)}° · lluvia ${w.pop}% · viento ${Math.round(w.gust)} km/h${w.good ? '' : ' · <b>mal día</b>'}</div>` : forecast === false ? '' : '<div class="wx muted">Previsión…</div>'}
-    </li>`).join('') || '<li class="empty">Ninguna ruta cumple todos los filtros.</li>';
+    </li>`;
+  }).join('') || '<li class="empty">Ninguna ruta cumple todos los filtros.</li>';
+  $$('#catalog-list img').forEach((i) => { i.onerror = () => { i.closest('.card-img')?.classList.remove('has-photo'); i.remove(); }; });
   if (exploring) drawCatalogOnMap(list.map((x) => x.r));
 }
 
@@ -1655,6 +1677,7 @@ $('#good-weather').addEventListener('change', (e) => {
   renderCatalog();
 });
 $('#catalog-list').addEventListener('click', (e) => {
+  if (e.target.closest('a')) return; // crédito de la foto
   const li = e.target.closest('li[data-id]');
   if (li) openCatalog(li.dataset.id);
 });
@@ -1694,6 +1717,7 @@ let exploredOnce = false, osmCtrl = null;
 const osmGeomCache = new Map();
 
 function enterExplore() {
+  loadRoutePhotos().then((p) => p && renderCatalog());
   if (exploring) return;
   exploring = true;
   document.body.classList.add('exploring');
@@ -1915,6 +1939,7 @@ function switchTab(name, open = true) {
   if (name === 'explore') { loadForecast(); enterExplore(); } else exitExplore();
   renderHead();
   if (open && document.body.classList.contains('panel-hidden')) togglePanel();
+  if (open && isMobile() && (name === 'explore' || name === 'routes')) setSheet('full'); // son listas visuales: a pantalla completa
 }
 $$('.tab').forEach((t) => t.addEventListener('click', () => {
   // En el móvil, tocar la pestaña activa pliega o despliega el panel
@@ -2356,6 +2381,8 @@ function applyRoundTrip(k) {
   map.fitBounds(L.latLngBounds(o.wps.map((w) => [w.lat, w.lng])).pad(0.3));
 }
 $('#rt-options').onclick = (e) => { const b = e.target.closest('[data-k]'); if (b) { pushHistory(); applyRoundTrip(+b.dataset.k); } };
+$('#start-explore').onclick = () => switchTab('explore');
+$('#start-search').onclick = () => $('#search-input').focus();
 $('#btn-rt').onclick = () => generateRoundTrip(false);
 $('#btn-rt-again').onclick = () => generateRoundTrip(true);
 
