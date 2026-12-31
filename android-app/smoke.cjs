@@ -24,8 +24,8 @@ const PKG = 'io.github.daniellop87.senderismapp';
   await new Promise((ok, ko) => { ws.onopen = ok; ws.onerror = () => ko(new Error('sin conexión al WebView')); });
   let id = 0; const wait = new Map();
   ws.onmessage = (m) => { const d = JSON.parse(m.data); wait.get(d.id)?.(d); wait.delete(d.id); };
-  const js = async (expression) => {
-    const r = await new Promise((ok, ko) => { const k = ++id; wait.set(k, ok); setTimeout(() => ko(new Error(`sin respuesta: ${expression}`)), 15000); ws.send(JSON.stringify({ id: k, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } })); });
+  const js = async (expression, ms = 15000) => {
+    const r = await new Promise((ok, ko) => { const k = ++id; wait.set(k, ok); setTimeout(() => ko(new Error(`sin respuesta: ${expression}`)), ms); ws.send(JSON.stringify({ id: k, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } })); });
     if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || 'error de JavaScript');
     return r.result.result.value;
   };
@@ -52,11 +52,36 @@ const PKG = 'io.github.daniellop87.senderismapp';
   await js(`document.querySelector('.tab[data-tab=record]').click(); document.querySelector('#btn-rec-start').click()`);
   await walk(10);
   const a = await points(); check('graba con la pantalla encendida', a > 2, a);
-  adb('shell input keyevent KEYCODE_SLEEP'); await sleep(3000);
-  check('pantalla apagada', /mWakefulness=(Asleep|Dozing)/.test(adb('shell dumpsys power')));
-  await walk(25);
-  const c = await points(); check('graba con la pantalla apagada', c > a + 8, `${a} -> ${c}`);
-  adb('shell input keyevent KEYCODE_WAKEUP');
+  // Estado del proceso cuando la app deja de contestar con la pantalla apagada
+  const diagnose = () => {
+    const run = (title, cmd) => { try { console.log(`--- ${title}\n${sh(cmd)}`); } catch (e) { console.log(`--- ${title}: ${e.message.split('\n')[0]}`); } };
+    run('procesos', `adb shell "ps -A -o PID,PPID,STAT,WCHAN,%CPU,NAME | grep -iE 'senderismapp|webview|sandboxed|PID'"`);
+    run('hilos ocupados', `adb shell "top -H -b -n 1 | head -25"`);
+    run('prioridad y congelado', `adb shell "dumpsys activity processes | grep -iE -A28 'ProcessRecord.*(senderismapp|sandboxed)' | grep -iE 'ProcessRecord|oom|adj|procState|froz|freez|cached' | head -40"`);
+    run('servicio en primer plano', `adb shell "dumpsys activity services ${PKG} | grep -iE 'ServiceRecord|isForeground|foreground' | head"`);
+    run('registro', `adb shell "logcat -d -t 4000 | grep -iE 'freez|ANR in|not responding|senderismapp|chromium|cr_|sandboxed|lowmemory|Kill' | tail -60"`);
+  };
+  const cycles = Number(process.env.CYCLES || 1);
+  for (let n = 1; n <= cycles; n++) {
+    const a = await points();
+    adb('shell input keyevent KEYCODE_SLEEP'); await sleep(3000);
+    check(`pantalla apagada (${n})`, /mWakefulness=(Asleep|Dozing)/.test(adb('shell dumpsys power')));
+    const off = Date.now();
+    await walk(25);
+    const c = await points().catch((e) => { console.log(e.message); return null; });
+    if (c == null) {
+      diagnose();
+      const t = Date.now();
+      const late = await js('1 + 1', 60000).then(() => `contesta a los ${Math.round((Date.now() - t) / 1000)} s`, () => 'no contesta en 60 s');
+      console.log(`con la pantalla apagada: ${late}`);
+    }
+    adb('shell input keyevent KEYCODE_WAKEUP'); adb('shell wm dismiss-keyguard'); await sleep(3000);
+    if (c == null) {
+      const after = await js(`(() => { const p = (JSON.parse(localStorage.getItem('senderismapp.recording.v1') || '{}').points || []); return { n: p.length, ts: p.map((q) => q.ts) }; })()`, 60000).catch((e) => { console.log(e.message); return null; });
+      console.log('al encender:', after ? `${after.n} puntos; segundos respecto al apagado: ${after.ts.map((x) => Math.round((x - off) / 1000)).join(' ')}` : 'sigue sin contestar');
+    }
+    check(`graba con la pantalla apagada (${n})`, c != null && c > a + 8, `${a} -> ${c}`);
+  }
   if (failed) throw new Error(`${failed} fallos`);
   process.exit(0);
 })().catch((e) => { console.error(e.message); try { console.log(adb(`logcat -d -t 3000`).split('\n').filter((l) => /chromium|Capacitor|senderismapp|ANR|cr_|BackgroundGeo/i.test(l)).slice(-120).join('\n')); } catch { /* */ } process.exit(1); });

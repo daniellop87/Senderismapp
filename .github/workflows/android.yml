@@ -19,6 +19,10 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy: # DIAGNÓSTICO temporal
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,7 +50,10 @@ jobs:
           target: google_apis
           arch: x86_64
           script: node android-app/smoke.cjs
+        env:
+          CYCLES: 4
       - name: Publicar APK
+        if: false # DIAGNÓSTICO temporal
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
