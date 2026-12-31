@@ -12,6 +12,12 @@ cp node_modules/@capacitor/core/dist/capacitor.js www/
 sed -i 's#<head>#<head>\n  <script src="capacitor.js"></script>#' www/index.html
 grep -q capacitor.js www/index.html
 npx cap add android
+# Sin EmojiCompat: pide una fuente a Google Play y, si ese servicio se reinicia (al actualizarse),
+# Android cierra la app que lo está usando, también a mitad de una ruta. La app no usa emojis.
+MANIFEST=android/app/src/main/AndroidManifest.xml
+sed -i 's#<manifest #<manifest xmlns:tools="http://schemas.android.com/tools" #' "$MANIFEST"
+sed -i 's#</application>#    <provider android:name="androidx.startup.InitializationProvider" android:authorities="${applicationId}.androidx-startup" android:exported="false" tools:node="merge">\n            <meta-data android:name="androidx.emoji2.text.EmojiCompatInitializer" tools:node="remove" />\n        </provider>\n    </application>#' "$MANIFEST"
+grep -q EmojiCompatInitializer "$MANIFEST"
 RES=android/app/src/main/res
 rm -rf "$RES/mipmap-anydpi-v26"
 for f in "$RES"/mipmap-*/ic_launcher*.png; do cp ../icons/icon-192.png "$f"; done
@@ -25,6 +31,7 @@ sed -i "s/versionCode 1\b/versionCode $CODE/; s/versionName \"[^\"]*\"/versionNa
 cd android
 ./gradlew --no-daemon -q assembleDebug
 OUT=app/build/outputs/apk/debug/app-debug.apk
+! grep -rq 'EmojiCompatInitializer' app/build/intermediates/merged_manifests/debug || { echo 'EmojiCompat sigue en la app'; exit 1; }
 # Con una firma propia (secretos del repositorio) las versiones nuevas se instalan encima sin perder datos
 if [ -n "${KEYSTORE_B64:-}" ]; then
   TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"

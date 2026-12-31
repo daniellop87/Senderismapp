@@ -62,6 +62,7 @@ const PKG = 'io.github.daniellop87.senderismapp';
   const why = () => {
     console.log(`--- arranques y cierres de la app\n${sh(`grep -E "Killing [0-9]+:${PKG}|Process ${PKG} .*died|Kill '${PKG}'|Start proc [0-9]+:${PKG}" ${LOG} || true`)}`);
     console.log(`--- errores graves\n${sh(`grep -E "Fatal signal|FATAL EXCEPTION|>>> .* <<<|signal [0-9]+ \\(SIG|Abort message|WIN DEATH.*senderismapp|WATCHDOG|system_server.*crash|Zygote.*exited" ${LOG} | tail -30 || true`)}`);
+    console.log(`--- servicios de Google caídos\n${sh(`grep -E "Process com.google.android.gms(.persistent)? .*died|depends on provider" ${LOG} | head -20 || true`)}`);
     if (pid) console.log(`--- últimas líneas sobre el proceso ${pid}\n${sh(`grep -E "(\\( *${pid}\\)|[ :]${pid}[ :,)])" ${LOG} | grep -vE "AppsFilter|ProcessStats|ImeTracker" | tail -40 || true`)}`);
   };
   // Estado del proceso cuando la app deja de contestar con la pantalla apagada
@@ -99,6 +100,7 @@ const PKG = 'io.github.daniellop87.senderismapp';
   }
   const deaths = () => sh(`grep -E "Killing [0-9]+:${PKG}|Process ${PKG} .*died|Kill '${PKG}'|Start proc [0-9]+:${PKG}|FATAL EXCEPTION" ${LOG} || true`);
   console.log(`--- arranques y cierres de la app\n${deaths()}`);
+  console.log(`reinicios de servicios de Google: ${sh(`grep -cE "Process com.google.android.gms.persistent .*died" ${LOG} || true`)}`);
   if (failed) throw new Error(`${failed} fallos`);
   process.exit(0);
 })().catch((e) => { console.error(e.message); try { console.log(adb(`logcat -d -t 3000`).split('\n').filter((l) => /chromium|Capacitor|senderismapp|ANR|cr_|BackgroundGeo/i.test(l)).slice(-120).join('\n')); } catch { /* */ } process.exit(1); });
