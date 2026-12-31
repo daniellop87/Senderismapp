@@ -667,16 +667,15 @@ body.navigating #fab-sos, body.rec-on #fab-sos { display: grid; }
 #live-bar[hidden] { display: none; }
 .live-info { flex: 1; min-width: 0; }
 #live-state { display: flex; align-items: center; gap: 7px; font-size: 14px; white-space: nowrap; }
-.live-dot { width: 11px; height: 11px; flex: none; border-radius: 50%; background: #ff5b4d; animation: live-pulse 1.4s infinite; }
+.live-dot { width: 11px; height: 11px; flex: none; border-radius: 50%; background: #ff5b4d; }
+.live-dot.off { opacity: .25; }
 .live-num { display: block; font-family: var(--mono); font-size: 19px; font-weight: 600; white-space: nowrap; }
 #live-dist { font-size: 13px; font-weight: 500; opacity: .85; margin-left: 4px; }
 .live-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 80px; height: 60px; flex: none; border: 0; border-radius: 14px; background: #fff; color: #10261b; font: 600 12px var(--sans, inherit); cursor: pointer; }
 .live-btn svg { width: 22px; height: 22px; }
 .live-btn.stop { background: #c0392b; color: #fff; }
 body.live-paused #live-bar { background: #6b4a0e; border-color: #f0b73f; }
-body.live-paused .live-dot { background: #f0b73f; animation: none; }
-@keyframes live-pulse { 50% { opacity: .25; transform: scale(.7); } }
-@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+body.live-paused .live-dot { background: #f0b73f; }
 
 /* ---------- Panel limpio: cifras sin cajas y secciones plegadas ---------- */
 .kpis { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; margin: 14px 0 8px; }

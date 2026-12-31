@@ -938,6 +938,8 @@ function renderLive(s = recorder.summary()) {
   document.body.classList.toggle('live-paused', paused);
   if (!on) return;
   $('#live-state span').textContent = paused ? 'En pausa' : 'Ruta en marcha';
+  // parpadeo al ritmo del reloj: una animación continua gasta batería y puede bloquear la app con la pantalla apagada
+  $('.live-dot').classList.toggle('off', !paused && !document.hidden && Math.floor(s.duration / 1000) % 2 === 1);
   $('#live-time').textContent = formatDuration(s.duration / 1000, true);
   $('#live-dist').textContent = formatDist(s.dist);
   $('#live-toggle span').textContent = paused ? 'Continuar' : 'Pausar';
