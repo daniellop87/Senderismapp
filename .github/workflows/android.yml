@@ -50,5 +50,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view android >/dev/null 2>&1 || gh release create android --title "App Android" --notes "Descarga **senderismapp.apk** en el móvil y ábrelo para instalarla. Android pedirá permiso para instalar apps de esta fuente. Antes de actualizar, guarda una copia desde Mis rutas."
-          gh release upload android android-app/senderismapp.apk --clobber
+          gh release view android >/dev/null 2>&1 || gh release create android --title "App Android" --notes "Descarga **senderal.apk** en el móvil y ábrelo para instalarla. Android pedirá permiso para instalar apps de esta fuente. Antes de actualizar, guarda una copia desde Mis rutas."
+          gh release upload android android-app/senderal.apk --clobber
+          # el fichero con el nombre anterior ya no se actualiza
+          gh release delete-asset android senderismapp.apk --yes 2>/dev/null || true

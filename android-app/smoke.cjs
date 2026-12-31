@@ -5,7 +5,7 @@ const adb = (c) => sh(`adb ${c}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PKG = 'io.github.daniellop87.senderismapp';
 (async () => {
-  adb(`install -r -g ${__dirname}/senderismapp.apk`);
+  adb(`install -r -g ${__dirname}/senderal.apk`);
   adb('shell settings put global stay_on_while_plugged_in 0');
   adb(`shell am start -n ${PKG}/.MainActivity`);
   let page;

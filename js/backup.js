@@ -30,7 +30,7 @@ export async function createBackup() {
 export async function restoreBackup(text) {
   let data;
   try { data = JSON.parse(text); } catch { throw new Error('El fichero está dañado o no es una copia'); }
-  if (data?.app !== 'senderismapp' || !Array.isArray(data.routes)) throw new Error('Este fichero no es una copia de Senderismapp');
+  if (data?.app !== 'senderismapp' || !Array.isArray(data.routes)) throw new Error('Este fichero no es una copia de Senderal');
   const routes = store.importRoutes(data.routes);
   let n = 0;
   for (const p of Array.isArray(data.photos) ? data.photos : []) {

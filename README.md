@@ -1,4 +1,4 @@
-# Senderismapp
+# Senderal
 
 Web app (PWA, se instala en el móvil) para **planificar, seguir y grabar rutas de senderismo**, inspirada en las funciones del planificador de pago de Komoot y en Wikiloc. Sin cuentas, sin claves de API y sin servidor propio. Todo se guarda en el navegador.
 

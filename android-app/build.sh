@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Genera la app Android a partir de la web. Uso: bash android-app/build.sh [número de versión]
-# Requiere Node 24, Java 21 y el SDK de Android. El APK queda en android-app/senderismapp.apk
+# Requiere Node 24, Java 21 y el SDK de Android. El APK queda en android-app/senderal.apk
 set -euo pipefail
 cd "$(dirname "$0")"
 CODE="${1:-1}"
@@ -32,4 +32,4 @@ if [ -n "${KEYSTORE_B64:-}" ]; then
   "$TOOLS/apksigner" sign --ks "$KS" --ks-pass env:KEYSTORE_PASS "$OUT"
   rm -f "$KS"
 fi
-cp "$OUT" ../senderismapp.apk
+cp "$OUT" ../senderal.apk

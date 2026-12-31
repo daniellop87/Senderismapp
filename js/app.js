@@ -1,4 +1,4 @@
-// Senderismapp: planificador, navegador y grabador de rutas de senderismo
+// Senderal: planificador, navegador y grabador de rutas de senderismo
 import { SPORTS, sportById, sportIcon, routeSegment, routeVia, seedSegment, WAYTYPES, SURFACES, SAC, fillElevation } from './router.js';
 import { buildTrack, finalizeTrack, computeStats, nearestIndex, ascentDescent, repeatedShare, routeShape, SHAPES } from './track.js';
 import { ElevationProfile, gradeColor } from './profile.js';
@@ -2742,7 +2742,7 @@ $('#btn-backup').onclick = async () => {
   b.disabled = true;
   try {
     const r = await createBackup();
-    const ok = await saveFile(`senderismapp-copia-${new Date().toISOString().slice(0, 10)}.json`, r.blob);
+    const ok = await saveFile(`senderal-copia-${new Date().toISOString().slice(0, 10)}.json`, r.blob);
     if (!ok) return;
     store.setPrefs({ lastBackup: Date.now() });
     toast(`Copia creada: ${r.routes} rutas y ${r.photos} fotos`, 4000);

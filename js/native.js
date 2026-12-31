@@ -64,7 +64,7 @@ export function watchPosition(onPos, onErr) {
     // Android 13+: sin este permiso el seguimiento funciona, pero sin aviso visible
     const ready = plugin('LocalNotifications').requestPermissions().catch(() => {});
     const id = ready.then(() => bg.addWatcher({
-      backgroundTitle: 'Senderismapp', backgroundMessage: 'Siguiendo tu posición en la ruta',
+      backgroundTitle: 'Senderal', backgroundMessage: 'Siguiendo tu posición en la ruta',
       requestPermissions: true, stale: false, distanceFilter: 3,
     }, (l, err) => {
       if (stopped) return;
