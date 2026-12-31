@@ -23,6 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         n: [1, 2, 3, 4, 5, 6]
+        ram: [2048M, 4096M]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,6 +49,7 @@ jobs:
         with:
           api-level: 34
           target: google_apis
+          ram-size: ${{ matrix.ram }}
           arch: x86_64
           script: node android-app/smoke.cjs
         env:

@@ -1,10 +1,16 @@
 // Prueba en un emulador: la app arranca, usa los módulos nativos y sigue grabando con la pantalla apagada.
-const { execSync } = require('child_process');
+const { execSync, spawn } = require('child_process');
+const fs = require('fs');
+const LOG = `${__dirname}/logcat.txt`;
 const sh = (c) => execSync(c, { encoding: 'utf8' }).trim();
 const adb = (c) => sh(`adb ${c}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PKG = 'io.github.daniellop87.senderismapp';
 (async () => {
+  // Registro completo desde el principio: si Android cierra la app, aquí queda el motivo
+  adb('logcat -c');
+  spawn('adb', ['logcat', '-v', 'time'], { stdio: ['ignore', fs.openSync(LOG, 'w'), 'ignore'] }).unref();
+  console.log(`memoria del emulador: ${adb('shell grep MemTotal /proc/meminfo')}`);
   adb(`install -r -g ${__dirname}/senderal.apk`);
   adb('shell settings put global stay_on_while_plugged_in 0');
   adb(`shell am start -n ${PKG}/.MainActivity`);
@@ -67,6 +73,7 @@ const PKG = 'io.github.daniellop87.senderismapp';
     adb('shell input keyevent KEYCODE_SLEEP'); await sleep(3000);
     check(`pantalla apagada (${n})`, /mWakefulness=(Asleep|Dozing)/.test(adb('shell dumpsys power')));
     const off = Date.now();
+    console.log('servicio en primer plano:', /isForeground=true/.test(adb(`shell dumpsys activity services ${PKG}`)), '| pid', sh(`adb shell pidof ${PKG} || echo ninguno`));
     await walk(25);
     const c = await points().catch((e) => { console.log(e.message); return null; });
     if (c == null) {
@@ -82,6 +89,8 @@ const PKG = 'io.github.daniellop87.senderismapp';
     }
     check(`graba con la pantalla apagada (${n})`, c != null && c > a + 8, `${a} -> ${c}`);
   }
+  const deaths = () => sh(`grep -E "Killing [0-9]+:${PKG}|Process ${PKG} .*died|Kill '${PKG}'|Start proc [0-9]+:${PKG}|FATAL EXCEPTION" ${LOG} || true`);
+  console.log(`--- arranques y cierres de la app\n${deaths()}`);
   if (failed) throw new Error(`${failed} fallos`);
   process.exit(0);
 })().catch((e) => { console.error(e.message); try { console.log(adb(`logcat -d -t 3000`).split('\n').filter((l) => /chromium|Capacitor|senderismapp|ANR|cr_|BackgroundGeo/i.test(l)).slice(-120).join('\n')); } catch { /* */ } process.exit(1); });
