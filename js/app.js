@@ -281,6 +281,9 @@ async function nameWaypoint(i) {
 function renderWaypointList() {
   const ol = $('#waypoint-list');
   const n = state.waypoints.length;
+  $('#wp-count').textContent = n;
+  $('#wp-count').hidden = !n;
+  $('#sec-points').open ||= n === 1;
   $('#wp-empty').hidden = n > 0 || state.mode === 'track';
   $('#tab-plan').classList.toggle('empty', !n && state.mode !== 'track');
   if (state.mode === 'track') {
@@ -707,7 +710,7 @@ function renderBreakdown(key, defs, data, total) {
 }
 
 // Resaltar una categoría en el perfil y el mapa al pasar por la leyenda
-$('#route-summary').addEventListener('mouseover', (e) => {
+$('#tab-plan').addEventListener('mouseover', (e) => {
   const li = e.target.closest('.legend li');
   if (!li) return;
   const defs = { waytype: WAYTYPES, surface: SURFACES, sac: SAC }[li.dataset.key];
@@ -717,12 +720,12 @@ $('#route-summary').addEventListener('mouseover', (e) => {
   runs(state.track, (p) => (p[li.dataset.key] === li.dataset.val ? 'y' : 'n')).filter((r) => r.key === 'y')
     .forEach((r) => L.polyline(r.ll, { color: '#ffffff', weight: 12, opacity: 0.6, interactive: false }).addTo(selLayer));
 });
-$('#route-summary').addEventListener('mouseout', (e) => {
+$('#tab-plan').addEventListener('mouseout', (e) => {
   if (!e.target.closest('.legend li')) return;
   profile.setHighlight(null);
   selLayer.clearLayers();
 });
-$('#route-summary').addEventListener('click', (e) => {
+$('#tab-plan').addEventListener('click', (e) => {
   const b = e.target.closest('[data-colorby]');
   if (b) {
     state.colorBy = b.dataset.colorby;
@@ -1654,7 +1657,7 @@ function renderCatalog() {
       ${photo ? `<a class="credit" href="${escapeHtml(photo.page)}" target="_blank" rel="noopener">Foto: ${escapeHtml(photo.credit)}</a>` : ''}
       <div class="t">${escapeHtml(r.name)}</div>
       <div class="a">${escapeHtml(r.area)}</div>
-      <div class="stats">
+      <div class="card-stats">
         <div><b>${String(r.km).replace('.', ',')}</b><span>km</span></div>
         <div><b>${r.up.toLocaleString('es-ES')}</b><span>m subida</span></div>
         <div><b>${Math.floor(hours)} h ${String(Math.round((hours % 1) * 4) * 15 % 60).padStart(2, '0')}</b><span>aprox.</span></div>
@@ -2025,21 +2028,14 @@ $('#sh-act').onclick = () => {
 };
 $('#fab-undo').onclick = () => $('#btn-undo').click();
 
-/** Secciones de la ruta (Resumen, Puntos, Terreno, Salida); en el ordenador se ve todo seguido. */
 let areaFor = null;
-function setPlanView(view) {
-  const page = $('#tab-plan');
-  if (page.dataset.view !== view) page.scrollTop = 0;
-  page.dataset.view = view;
-  $$('#plan-segs button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
-  profile.draw();
-}
-$('#plan-segs').addEventListener('click', (e) => { if (e.target.dataset.view) setPlanView(e.target.dataset.view); });
 function onRouteChange(has) {
   if (areaFor !== state.track) { areaFor = state.track; $('#area-photos').innerHTML = ''; }
   const had = document.body.classList.contains('has-route');
   document.body.classList.toggle('has-route', has);
-  if (has !== had) setPlanView(has ? 'resumen' : 'puntos');
+  // Con la ruta hecha, los puntos se pliegan para dejar sitio a lo importante
+  if (has !== had) $('#sec-points').open = !has;
+  $('#route-more').hidden = !has;
 }
 
 /** Coloca cada pieza donde toca según el ancho: barra inferior, perfil dentro del panel y pie en «Mis rutas». */
@@ -2049,7 +2045,6 @@ function placeLayout() {
   if (m) $('#app').append($('.tabs')); else $('#sheet-head').after($('.tabs'));
   (m ? $('#tab-routes') : panel).append($('.panel-foot'));
   if (m && !nav.active) $('#route-summary').prepend($('#profile')); else $('#nav-hud').before($('#profile'));
-  $('#more-filters').open = !m;
   profile.draw();
 }
 
@@ -2154,7 +2149,6 @@ function focusOn(latlng, zoom) {
     else document.body.classList.toggle('sheet-peek', false);
   }, 150));
   placeLayout();
-  setPlanView($('#tab-plan').dataset.view);
   setSheet('peek');
   renderHead();
 })();

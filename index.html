@@ -122,25 +122,170 @@
       </nav>
 
       <!-- PLANIFICAR -->
-      <section class="tab-page active" id="tab-plan" data-view="puntos">
-        <div class="segs" id="plan-segs">
-          <button data-view="resumen">Resumen</button>
-          <button data-view="puntos">Puntos</button>
-          <button data-view="terreno">Terreno</button>
-          <button data-view="salida">Salida</button>
-        </div>
-        <div class="start-cards" id="start-cards" data-sec="puntos">
+      <section class="tab-page active" id="tab-plan">
+        <div class="chips rt-options" id="rt-options" hidden></div>
+        <div class="start-cards" id="start-cards">
           <h3>¿Dónde vamos hoy?</h3>
           <button class="start-card" id="start-explore"><svg class="ico" aria-hidden="true"><use href="#i-peak"/></svg><span><b>Ver rutas con fotos</b>Las clásicas de Cataluña</span></button>
           <button class="start-card" id="start-search"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><span><b>Buscar un lugar</b>Un pico, un pueblo, un lago</span></button>
           <p class="small muted">O toca el mapa para poner el punto de salida.</p>
         </div>
-        <div class="field" data-sec="puntos">
-          <label>Deporte / perfil de enrutado</label>
+        <div id="route-summary" hidden>
+          <div class="route-source" id="route-source" hidden></div>
+          <div class="kpis">
+            <div><b id="st-dist">–</b><span>Distancia</span></div>
+            <div><b id="st-time">–</b><span>Duración</span></div>
+            <div><b id="st-up">–</b><span>Subida</span></div>
+          </div>
+          <div class="subkpis">
+            <span>Bajada <b id="st-down">–</b></span>
+            <span>Máx. <b id="st-max">–</b></span>
+            <span>Mín. <b id="st-min">–</b></span>
+          </div>
+          <div class="verdict">
+            <div class="difficulty" id="difficulty"></div>
+            <div class="shape" id="shape"></div>
+          </div>
+          <div id="route-actions">
+            <button class="btn accent" id="btn-navigate"><svg><use href="#i-nav"/></svg> Navegar</button>
+            <button class="btn" id="btn-save"><svg><use href="#i-save"/></svg> Guardar</button>
+            <button class="btn" id="btn-offline"><svg><use href="#i-offline"/></svg> <span>Preparar salida</span></button>
+            <details class="more" id="route-more-actions">
+              <summary class="btn" aria-label="Más opciones"><svg><use href="#i-more"/></svg></summary>
+              <label class="small muted" for="route-name">Nombre de la ruta</label>
+              <input id="route-name" type="text" placeholder="Mi ruta de senderismo">
+              <button class="btn" id="btn-gpx"><svg><use href="#i-download"/></svg> Descargar GPX</button>
+              <button class="btn" id="btn-share"><svg><use href="#i-share"/></svg> Compartir</button>
+            </details>
+          </div>
+          <ul id="trip-steps" class="trip-steps" hidden></ul>
+        </div>
+        <div class="alt-routes" id="alt-box" hidden>
+          <span class="small muted">Alternativas:</span>
+          <button class="chip active" data-alt="0">1</button>
+          <button class="chip" data-alt="1">2</button>
+          <button class="chip" data-alt="2">3</button>
+          <button class="chip" data-alt="3">4</button>
+        </div>
+        <details class="sec" id="sec-points">
+          <summary><svg><use href="#i-route"/></svg><span>Puntos de la ruta</span><b class="count" id="wp-count" hidden></b></summary>
+        <ol id="waypoint-list" class="waypoint-list"></ol>
+        <p id="wp-empty" class="hint">Toca el mapa para marcar <b>inicio</b> y <b>destino</b>.</p>
+
+        <div class="toolbar" id="edit-tools">
+          <button class="btn" id="btn-undo" title="Deshacer (Ctrl+Z)"><svg><use href="#i-undo"/></svg></button>
+          <button class="btn" id="btn-redo" title="Rehacer (Ctrl+Y)"><svg><use href="#i-redo"/></svg></button>
+          <button class="btn" id="btn-reverse" title="Invertir sentido"><svg><use href="#i-swap"/></svg> Invertir</button>
+          <button class="btn" id="btn-loop" title="Volver al inicio (ruta circular)"><svg><use href="#i-loop"/></svg> Circular</button>
+          <button class="btn" id="btn-outback" title="Ida y vuelta por el mismo camino"><svg><use href="#i-outback"/></svg> Ida/vuelta</button>
+          <button class="btn danger" id="btn-clear" title="Borrar ruta"><svg><use href="#i-x"/></svg></button>
+        </div>
+
+        </details>
+        <div id="route-more" hidden>
+        <details class="sec" id="sec-go">
+          <summary><svg><use href="#i-car"/></svg><span>Cómo llegar</span></summary>
+          <div class="breakdown" id="access-box">
+            <p class="access-note" id="access-note" hidden></p>
+            <div class="access-form">
+              <input id="access-from" type="text" placeholder="Salgo desde… (pueblo, dirección)">
+              <button class="btn" id="btn-access-me" title="Desde mi ubicación"><svg><use href="#i-locate"/></svg></button>
+              <button class="btn primary" id="btn-access-go"><svg><use href="#i-car"/></svg> Calcular</button>
+            </div>
+            <div id="access-result"></div>
+          </div>
+
+        </details>
+        <details class="sec" id="sec-weather">
+          <summary><svg><use href="#i-sun"/></svg><span>Tiempo y horario</span></summary>
+          <div class="breakdown" id="weather-box">
+            <div class="bd-head">
+              <span class="small muted">Salgo el</span>
+              <input type="datetime-local" id="weather-date" class="small-input">
+            </div>
+            <div id="daylight" class="daylight small" hidden></div>
+            <ul id="wx-alerts" class="wx-alerts"></ul>
+            <div id="weather" class="weather small muted">—</div>
+          </div>
+
+        </details>
+        <details class="sec" id="sec-terrain">
+          <summary><svg><use href="#i-boot"/></svg><span>Terreno</span></summary>
+          <div class="breakdown">
+            <div class="bd-head">
+              <h4>Tipos de vía</h4>
+              <button class="link-btn" data-colorby="waytype">Colorear mapa</button>
+            </div>
+            <div class="bar" id="bar-waytype"></div>
+            <ul class="legend" id="legend-waytype"></ul>
+          </div>
+          <div class="breakdown">
+            <div class="bd-head">
+              <h4>Superficies</h4>
+              <button class="link-btn" data-colorby="surface">Colorear mapa</button>
+            </div>
+            <div class="bar" id="bar-surface"></div>
+            <ul class="legend" id="legend-surface"></ul>
+          </div>
+          <div class="breakdown" id="sac-box" hidden>
+            <div class="bd-head">
+              <h4>Dificultad del sendero (SAC)</h4>
+              <button class="link-btn" data-colorby="sac">Colorear mapa</button>
+            </div>
+            <div class="bar" id="bar-sac"></div>
+            <ul class="legend" id="legend-sac"></ul>
+          </div>
+          <div class="colorby-row">
+            <span class="small muted">Color de la línea:</span>
+            <button class="chip active" data-colorby="plain">Normal</button>
+            <button class="chip" data-colorby="grade">Pendiente</button>
+            <button class="chip" data-colorby="waytype">Vía</button>
+            <button class="chip" data-colorby="surface">Superficie</button>
+            <button class="chip" data-colorby="sac">SAC</button>
+          </div>
+
+        </details>
+        <details class="sec" id="sec-pois">
+          <summary><svg><use href="#i-compass"/></svg><span>En el camino</span></summary>
+          <div class="breakdown">
+            <div class="bd-head">
+              <span class="small muted">Fuentes, refugios, cimas</span>
+              <button class="link-btn" id="btn-pois">Buscar <svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+            </div>
+            <div class="chips" id="poi-chips"></div>
+            <ul id="poi-list" class="poi-list small"></ul>
+          </div>
+
+        </details>
+        <details class="sec" id="sec-photos">
+          <summary><svg><use href="#i-image"/></svg><span>Fotos</span></summary>
+          <div class="breakdown" id="photos-box">
+            <div class="bd-head">
+              <h4>Mis fotos</h4>
+              <span class="small muted" id="photo-count"></span>
+            </div>
+            <div class="toolbar tight">
+              <label class="btn" for="photo-camera"><svg><use href="#i-camera"/></svg> Hacer foto</label>
+              <label class="btn" for="photo-files"><svg><use href="#i-image"/></svg> Añadir de la galería</label>
+            </div>
+            <div class="photo-grid" id="photo-grid"></div>
+            <p class="small muted" id="photo-hint">Cada foto se coloca en el punto del camino donde se hizo.</p>
+          </div>
+
+          <div class="breakdown">
+            <div class="bd-head"><h4>Fotos de la zona</h4><button class="link-btn" id="btn-area">Ver fotos</button></div>
+            <div class="area-photos" id="area-photos"></div>
+          </div>
+        </details>
+        </div>
+        <details class="sec" id="sec-settings">
+          <summary><svg><use href="#i-filter"/></svg><span>Ajustes</span></summary>
+        <div class="field">
+          <label>Actividad</label>
           <div class="sport-grid" id="sport-grid"></div>
         </div>
 
-        <div class="field row" data-sec="puntos" id="fitness-row">
+        <div class="field row" id="fitness-row">
           <label for="fitness">Forma física</label>
           <select id="fitness">
             <option value="0.75">Baja</option>
@@ -151,25 +296,10 @@
           </select>
         </div>
 
-        <div class="waypoints-head" data-sec="puntos">
-          <h3>Puntos de la ruta</h3>
-          <span class="muted small">Toca el mapa para añadir</span>
-        </div>
-        <ol data-sec="puntos" id="waypoint-list" class="waypoint-list"></ol>
-        <p data-sec="puntos" id="wp-empty" class="hint">Toca o haz clic en el mapa para poner el <b>inicio</b>, luego el <b>destino</b> y los puntos intermedios. La ruta se ajusta sola a senderos y caminos. Arrastra los marcadores para cambiarla y haz clic sobre la línea para añadir un punto intermedio.</p>
-
-        <div class="toolbar" id="edit-tools" data-sec="puntos">
-          <button class="btn" id="btn-undo" title="Deshacer (Ctrl+Z)"><svg><use href="#i-undo"/></svg></button>
-          <button class="btn" id="btn-redo" title="Rehacer (Ctrl+Y)"><svg><use href="#i-redo"/></svg></button>
-          <button class="btn" id="btn-reverse" title="Invertir sentido"><svg><use href="#i-swap"/></svg> Invertir</button>
-          <button class="btn" id="btn-loop" title="Volver al inicio (ruta circular)"><svg><use href="#i-loop"/></svg> Circular</button>
-          <button class="btn" id="btn-outback" title="Ida y vuelta por el mismo camino"><svg><use href="#i-outback"/></svg> Ida/vuelta</button>
-          <button class="btn danger" id="btn-clear" title="Borrar ruta"><svg><use href="#i-x"/></svg></button>
-        </div>
-
-        <details data-sec="puntos" class="roundtrip" id="roundtrip">
-          <summary><svg><use href="#i-loop"/></svg> Ruta circular automática</summary>
-          <p class="small muted">Elige la distancia y te propongo hasta tres vueltas por senderos. Cada una empieza y acaba en el mismo sitio: el primer punto de la ruta, tu posición o el centro del mapa.</p>
+        </details>
+        <details class="roundtrip sec" id="roundtrip">
+          <summary><svg><use href="#i-loop"/></svg><span>Ruta circular automática</span></summary>
+          <p class="small muted">Elige la distancia y te propongo hasta tres vueltas.</p>
           <div class="field row">
             <label for="rt-km">Distancia</label>
             <input type="range" id="rt-km" min="3" max="40" step="1" value="10">
@@ -188,121 +318,6 @@
           </div>
         </details>
 
-        <div class="chips rt-options" id="rt-options" data-sec="resumen puntos" hidden></div>
-        <div data-sec="resumen terreno salida" id="route-summary" hidden>
-          <div data-sec="resumen" class="route-source" id="route-source" hidden></div>
-          <div data-sec="resumen" class="shape" id="shape"></div>
-          <div data-sec="resumen" class="stats">
-            <div class="stat hero"><span class="v" id="st-dist">–</span><span class="l">Distancia</span></div>
-            <div class="stat"><span class="v" id="st-time">–</span><span class="l">Duración</span></div>
-            <div class="stat"><span class="v" id="st-up">–</span><span class="l">Desnivel +</span></div>
-            <div class="stat"><span class="v" id="st-down">–</span><span class="l">Desnivel −</span></div>
-            <div class="stat"><span class="v" id="st-max">–</span><span class="l">Alt. máx.</span></div>
-            <div class="stat"><span class="v" id="st-min">–</span><span class="l">Alt. mín.</span></div>
-          </div>
-          <div data-sec="resumen" class="difficulty" id="difficulty"></div>
-
-          <div data-sec="salida" class="breakdown" id="access-box">
-            <div class="bd-head"><h4>Cómo llegar</h4></div>
-            <p class="access-note" id="access-note" hidden></p>
-            <div class="access-form">
-              <input id="access-from" type="text" placeholder="Salgo desde… (pueblo, dirección)">
-              <button class="btn" id="btn-access-me" title="Desde mi ubicación"><svg><use href="#i-locate"/></svg></button>
-              <button class="btn primary" id="btn-access-go"><svg><use href="#i-car"/></svg> Calcular</button>
-            </div>
-            <div id="access-result"></div>
-          </div>
-
-          <div data-sec="salida" class="breakdown" id="photos-box">
-            <div class="bd-head">
-              <h4>Fotos del camino</h4>
-              <span class="small muted" id="photo-count"></span>
-            </div>
-            <div class="toolbar tight">
-              <label class="btn" for="photo-camera"><svg><use href="#i-camera"/></svg> Hacer foto</label>
-              <label class="btn" for="photo-files"><svg><use href="#i-image"/></svg> Añadir de la galería</label>
-            </div>
-            <div class="photo-grid" id="photo-grid"></div>
-            <p class="small muted" id="photo-hint">Cada foto queda en el punto de la ruta donde se hizo (por GPS o por los datos de la foto). Si no tiene ubicación, te pediré que toques el mapa.</p>
-          </div>
-
-          <div data-sec="terreno" class="breakdown">
-            <div class="bd-head">
-              <h4>Tipos de vía</h4>
-              <button class="link-btn" data-colorby="waytype">Colorear mapa</button>
-            </div>
-            <div class="bar" id="bar-waytype"></div>
-            <ul class="legend" id="legend-waytype"></ul>
-          </div>
-          <div data-sec="terreno" class="breakdown">
-            <div class="bd-head">
-              <h4>Superficies</h4>
-              <button class="link-btn" data-colorby="surface">Colorear mapa</button>
-            </div>
-            <div class="bar" id="bar-surface"></div>
-            <ul class="legend" id="legend-surface"></ul>
-          </div>
-          <div data-sec="terreno" class="breakdown" id="sac-box" hidden>
-            <div class="bd-head">
-              <h4>Dificultad del sendero (SAC)</h4>
-              <button class="link-btn" data-colorby="sac">Colorear mapa</button>
-            </div>
-            <div class="bar" id="bar-sac"></div>
-            <ul class="legend" id="legend-sac"></ul>
-          </div>
-          <div data-sec="terreno" class="colorby-row">
-            <span class="small muted">Color de la línea:</span>
-            <button class="chip active" data-colorby="plain">Normal</button>
-            <button class="chip" data-colorby="grade">Pendiente</button>
-            <button class="chip" data-colorby="waytype">Vía</button>
-            <button class="chip" data-colorby="surface">Superficie</button>
-            <button class="chip" data-colorby="sac">SAC</button>
-          </div>
-
-          <div data-sec="salida" class="breakdown" id="weather-box">
-            <div class="bd-head">
-              <h4>Salida, luz y tiempo</h4>
-              <input type="datetime-local" id="weather-date" class="small-input">
-            </div>
-            <div id="daylight" class="daylight small" hidden></div>
-            <ul id="wx-alerts" class="wx-alerts"></ul>
-            <div id="weather" class="weather small muted">—</div>
-          </div>
-
-          <div data-sec="terreno" class="breakdown">
-            <div class="bd-head">
-              <h4>Puntos de interés cerca</h4>
-              <button class="link-btn" id="btn-pois">Buscar <svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></button>
-            </div>
-            <div class="chips" id="poi-chips"></div>
-            <ul id="poi-list" class="poi-list small"></ul>
-          </div>
-
-          <div data-sec="resumen" class="field">
-            <label for="route-name">Nombre de la ruta</label>
-            <input id="route-name" type="text" placeholder="Mi ruta de senderismo">
-          </div>
-          <div data-sec="resumen" class="toolbar" id="route-actions">
-            <button class="btn accent grow" id="btn-navigate"><svg><use href="#i-nav"/></svg> Navegar</button>
-            <button class="btn primary grow" id="btn-save"><svg><use href="#i-save"/></svg> Guardar</button>
-            <button class="btn" id="btn-gpx"><svg><use href="#i-download"/></svg> GPX</button>
-            <button class="btn" id="btn-share"><svg><use href="#i-share"/></svg> Compartir</button>
-            <button class="btn" id="btn-offline"><svg><use href="#i-offline"/></svg> <span>Preparar salida</span></button>
-          </div>
-          <ul id="trip-steps" class="trip-steps" data-sec="resumen" hidden></ul>
-          <div data-sec="resumen" class="breakdown">
-            <div class="bd-head"><h4>Fotos de la zona</h4><button class="link-btn" id="btn-area">Ver fotos</button></div>
-            <div class="area-photos" id="area-photos"></div>
-          </div>
-        </div>
-
-        <div data-sec="resumen" class="alt-routes" id="alt-box" hidden>
-          <span class="small muted">Alternativas:</span>
-          <button class="chip active" data-alt="0">1</button>
-          <button class="chip" data-alt="1">2</button>
-          <button class="chip" data-alt="2">3</button>
-          <button class="chip" data-alt="3">4</button>
-        </div>
       </section>
 
       <!-- EXPLORAR -->
@@ -344,27 +359,29 @@
         <ul id="saved-list" class="saved-list"></ul>
         <p id="saved-empty" class="hint">Aún no tienes rutas guardadas. Planifica una y pulsa <b>Guardar</b>, o importa un GPX.</p>
         <div class="field">
-          <div class="divider"></div>
-          <h4>Copia de seguridad</h4>
+          <details class="sec" id="sec-backup">
+          <summary><svg><use href="#i-download"/></svg><span>Copia de seguridad</span></summary>
           <p class="small muted" id="backup-info"></p>
           <div class="toolbar">
             <button class="btn" id="btn-backup"><svg><use href="#i-download"/></svg> Guardar copia</button>
             <label class="btn" for="backup-file"><svg><use href="#i-upload"/></svg> Restaurar</label>
             <input type="file" id="backup-file" accept=".json,application/json" hidden>
           </div>
-          <div class="divider"></div>
-          <h4>Mapas sin conexión</h4>
+          </details>
+          <details class="sec" id="sec-maps">
+          <summary><svg><use href="#i-offline"/></svg><span>Mapas sin conexión</span></summary>
           <p class="small muted" id="offline-info">—</p>
           <div class="toolbar">
             <button class="btn" id="btn-offline-area"><svg><use href="#i-offline"/></svg> <span>Descargar zona visible</span></button>
             <button class="btn danger" id="btn-clear-tiles">Borrar mapas descargados</button>
           </div>
+          </details>
         </div>
       </section>
 
       <!-- GRABAR -->
       <section class="tab-page" id="tab-record">
-        <p class="hint">Graba tu salida con el GPS del móvil. Mantén la app abierta y la pantalla encendida para que el seguimiento sea preciso.</p>
+        <p class="hint">Mantén la app abierta para un seguimiento preciso.</p>
         <div class="stats">
           <div class="stat"><span class="v" id="rec-dist">0,00 km</span><span class="l">Distancia</span></div>
           <div class="stat"><span class="v" id="rec-time">0:00:00</span><span class="l">Tiempo</span></div>
@@ -411,7 +428,7 @@
     </div>
 
     <!-- Perfil de elevación -->
-    <section id="profile" data-sec="resumen terreno" class="glass" hidden>
+    <section id="profile" class="glass" hidden>
       <div class="profile-head">
         <span class="label">Perfil</span>
         <span id="profile-info"></span>

@@ -85,7 +85,7 @@ function meteo(u) {
       await swipe(120, 730, 500, 12, 25); const mid = await h(); ok('deslizar despliega', mid > 350 && mid < 450, mid);
       await swipe(120, 430, 90); const full = await h(); ok('pantalla completa', full > 650, full); await p.shot('resumen');
       ok('sin desborde lateral', await p.evaluate(() => { const t = document.querySelector('#tab-plan'); return t.scrollWidth <= t.clientWidth; }));
-      await p.tap('#plan-segs [data-view=puntos]');
+      await p.tap('#sec-points > summary');
       const hs = await p.locator('#waypoint-list .handle').all(), a = await hs[0].boundingBox(), c = await hs[2].boundingBox();
       await swipe(a.x + 12, a.y + 20, c.y + 20, 10, 20);
       ok('reordenar con el dedo', Math.abs((await p.evaluate(() => senderismapp.state.waypoints[2].lat)) - 41.6406) < 1e-6);
@@ -97,7 +97,7 @@ function meteo(u) {
       const p = await open(390, 844, R); await p.route1(); await p.tab('plan');
       await p.tap('#btn-offline'); await p.waitForSelector('#trip-steps [data-k=end]', { timeout: 40000 });
       ok('salida preparada', (await p.locator('#trip-steps .done').count()) === 1, await p.textContent('#trip-steps')); await p.locator('#trip-steps').scrollIntoViewIfNeeded(); await p.shot('preparar');
-      await p.tap('#plan-segs [data-view=salida]'); await p.waitForTimeout(1200);
+      await p.tap('#sec-weather > summary'); await p.waitForTimeout(1200);
       ok('avisos de meteo', (await p.locator('#wx-alerts li').count()) === 2, await p.textContent('#wx-alerts')); await p.locator('#wx-alerts').scrollIntoViewIfNeeded(); await p.shot('salida');
       const len = await p.evaluate(() => senderismapp.state.track.length);
       p.context().down = true;
@@ -131,8 +131,8 @@ function meteo(u) {
       const q = await open(390, 844, `#t=hike~Mi%20salida~${code}`); await q.route1();
       ok('enlace de traza', (await q.evaluate(() => senderismapp.state.name)) === 'Mi salida');
       await q.evaluate(() => { navigator.share = undefined; window.copied = ''; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.copied = t; } } }); });
-      await q.tab('plan'); await q.tap('#btn-share'); await q.waitForTimeout(300); ok('compartir traza', (await q.evaluate(() => window.copied)).includes(`#t=hike~Mi%20salida~${code}`), await q.evaluate(() => window.copied));
-      await q.tap('#btn-area'); await q.waitForSelector('#area-photos a'); ok('fotos con autor y licencia', (await q.textContent('#area-photos a')).includes('Anna · CC BY-SA 4.0'));
+      await q.tab('plan'); await q.tap('#route-more-actions > summary'); await q.tap('#btn-share'); await q.waitForTimeout(300); ok('compartir traza', (await q.evaluate(() => window.copied)).includes(`#t=hike~Mi%20salida~${code}`), await q.evaluate(() => window.copied));
+      await q.tap('#sec-photos > summary'); await q.tap('#btn-area'); await q.waitForSelector('#area-photos a'); ok('fotos con autor y licencia', (await q.textContent('#area-photos a')).includes('Anna · CC BY-SA 4.0'));
     },
     async 'copia de seguridad y catálogo'() {
       const p = await open(390, 844); await p.tab('plan'); ok('inicio sencillo', await p.isVisible('#start-explore') && !(await p.isVisible('#sport-grid'))); await p.shot('inicio'); await p.tap('#start-explore'); await p.waitForTimeout(700);
@@ -140,11 +140,11 @@ function meteo(u) {
       const n = () => p.locator('#catalog-list li[data-id]').count(); await p.tap('#quick-chips [data-feature=lagos]'); ok('filtro rápido', (await n()) < 18); await p.tap('#quick-chips [data-feature=lagos]');
       await p.evaluate(() => { document.querySelector('#panel').style.transition = 'none'; }); await p.shot('explorar'); await p.tap('#catalog-list li .t'); await p.route1(); await p.waitForTimeout(500); await p.tap('#btn-save');
       await p.tab('routes'); await p.waitForTimeout(300); await p.shot('rutas');
-      const [d] = await Promise.all([p.waitForEvent('download'), p.tap('#btn-backup')]); const f = await d.path(); const j = JSON.parse(fs.readFileSync(f)); ok('copia creada', j.routes.length === 1 && d.suggestedFilename().endsWith('.json'));
+      await p.tap('#sec-backup > summary'); const [d] = await Promise.all([p.waitForEvent('download'), p.tap('#btn-backup')]); const f = await d.path(); const j = JSON.parse(fs.readFileSync(f)); ok('copia creada', j.routes.length === 1 && d.suggestedFilename().endsWith('.json'));
       j.photos = [{ id: 'f1', route: j.routes[0].id, ts: 1, lat: 41, lon: 2, full: `data:image/png;base64,${PNG.toString('base64')}`, thumb: `data:image/png;base64,${PNG.toString('base64')}` }];
       const q = await open(390, 844); await q.tab('routes'); await q.setInputFiles('#backup-file', { name: 'c.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(j)) });
       await q.waitForSelector('#saved-list li'); ok('copia restaurada con fotos', /1 rutas nuevas.*1 fotos/.test(await q.textContent('#toast')), await q.textContent('#toast'));
-      const [d2] = await Promise.all([q.waitForEvent('download'), q.tap('#btn-backup')]); ok('las fotos vuelven a salir en la copia', JSON.parse(fs.readFileSync(await d2.path())).photos.length === 1);
+      await q.tap('#sec-backup > summary'); const [d2] = await Promise.all([q.waitForEvent('download'), q.tap('#btn-backup')]); ok('las fotos vuelven a salir en la copia', JSON.parse(fs.readFileSync(await d2.path())).photos.length === 1);
       await q.tab('record'); await q.tap('#sh-act'); await q.waitForTimeout(1300); ok('grabar', (await q.textContent('#sh-sub')).startsWith('Grabando') && await q.isVisible('#fab-sos'));
     },
     async 'servidor de reserva'() {
