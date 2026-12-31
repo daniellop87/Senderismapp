@@ -1,6 +1,6 @@
 // Servicios externos: búsqueda de lugares (Nominatim), tiempo (Open-Meteo), puntos de interés (Overpass)
 import { CONFIG } from './config.js';
-import { fetchRetry, haversine } from './utils.js';
+import { fetchRetry, haversine, icon } from './utils.js';
 
 // ---------- Geocodificación ----------
 let lastNominatim = 0;
@@ -43,9 +43,7 @@ export async function reverseName(lat, lng) {
 }
 
 // ---------- Tiempo ----------
-// Símbolos monocromos (sin emojis de color) para mantener la estética minimalista
-const T = '\uFE0E';
-const SUN = '☀' + T, PART = '⛅' + T, CLOUD = '☁' + T, FOG = '≋', RAIN = '☂' + T, SNOW = '❄' + T, STORM = '⚡' + T;
+const [SUN, PART, CLOUD, FOG, RAIN, SNOW, STORM] = ['sun', 'part', 'cloud', 'fog', 'rain', 'snow', 'storm'].map((k) => icon(`wx-${k}`));
 const WMO = {
   0: [SUN, 'Despejado'], 1: [SUN, 'Poco nuboso'], 2: [PART, 'Nubes y claros'], 3: [CLOUD, 'Cubierto'],
   45: [FOG, 'Niebla'], 48: [FOG, 'Niebla helada'], 51: [RAIN, 'Llovizna'], 53: [RAIN, 'Llovizna'], 55: [RAIN, 'Llovizna intensa'],
@@ -137,18 +135,18 @@ export async function routeWeather(pts, startDate) {
 
 // ---------- Puntos de interés ----------
 export const POI_TYPES = {
-  peak: { ico: '⛰️', label: 'Cima' },
-  spring: { ico: '💧', label: 'Fuente' },
-  drinking_water: { ico: '🚰', label: 'Agua potable' },
-  alpine_hut: { ico: '🏠', label: 'Refugio guardado' },
-  wilderness_hut: { ico: '🛖', label: 'Refugio libre' },
-  shelter: { ico: '⛺', label: 'Refugio / abrigo' },
-  viewpoint: { ico: '👁️', label: 'Mirador' },
-  waterfall: { ico: '🌊', label: 'Cascada' },
-  cave_entrance: { ico: '🕳️', label: 'Cueva' },
-  saddle: { ico: '〰️', label: 'Collado' },
-  parking: { ico: '🅿️', label: 'Aparcamiento' },
-  camp_site: { ico: '🏕️', label: 'Camping' },
+  peak: { ico: 'i-peak', label: 'Cima' },
+  spring: { ico: 'i-drop', label: 'Fuente' },
+  drinking_water: { ico: 'i-tap', label: 'Agua potable' },
+  alpine_hut: { ico: 'i-house', label: 'Refugio guardado' },
+  wilderness_hut: { ico: 'i-house', label: 'Refugio libre' },
+  shelter: { ico: 'i-tent', label: 'Refugio / abrigo' },
+  viewpoint: { ico: 'i-eye', label: 'Mirador' },
+  waterfall: { ico: 'i-waves', label: 'Cascada' },
+  cave_entrance: { ico: 'i-cave', label: 'Cueva' },
+  saddle: { ico: 'i-saddle', label: 'Collado' },
+  parking: { ico: 'i-parking', label: 'Aparcamiento' },
+  camp_site: { ico: 'i-tent', label: 'Camping' },
 };
 
 const OVERPASS = CONFIG.providers.overpass;

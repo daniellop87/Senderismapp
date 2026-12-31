@@ -23,7 +23,7 @@ import { CONFIG } from './config.js';
 import { hasPro, proEnabled } from './license.js';
 import { gate, initPro } from './pro.js';
 import {
-  toast, loading, formatDist, formatDuration, formatElev, debounce, escapeHtml, downloadFile, slugify, projectOnSegment, haversine,
+  icon, toast, loading, formatDist, formatDuration, formatElev, debounce, escapeHtml, downloadFile, slugify, projectOnSegment, haversine,
 } from './utils.js';
 
 const $ = (s) => document.querySelector(s);
@@ -253,7 +253,7 @@ function wpPopup(i) {
   div.innerHTML = `<b>${escapeHtml(w.name || `Punto ${i + 1}`)}</b><br><span class="small muted">${w.lat.toFixed(5)}, ${w.lng.toFixed(5)}</span>
     <div class="toolbar" style="margin:8px 0 0">
       <button class="btn danger" data-a="del">Eliminar</button>
-      ${i < state.waypoints.length - 1 ? `<button class="btn" data-a="free">${state.segModes[i] === 'free' ? 'Seguir caminos' : 'Tramo libre →'}</button>` : ''}
+      ${i < state.waypoints.length - 1 ? `<button class="btn" data-a="free">${state.segModes[i] === 'free' ? 'Seguir caminos' : `Tramo libre ${icon('i-arrow')}`}</button>` : ''}
     </div>`;
   div.addEventListener('click', (e) => {
     const a = e.target.dataset.a;
@@ -284,7 +284,7 @@ function renderWaypointList() {
   $('#wp-empty').hidden = n > 0 || state.mode === 'track';
   $('#tab-plan').classList.toggle('empty', !n && state.mode !== 'track');
   if (state.mode === 'track') {
-    ol.innerHTML = `<li><span class="num start">⤳</span><span class="name">Traza fija (${escapeHtml(state.name || 'importada')})</span>
+    ol.innerHTML = `<li><span class="num start">${icon('i-route')}</span><span class="name">Traza fija (${escapeHtml(state.name || 'importada')})</span>
       <button class="btn" id="btn-to-plan" title="Convertir en ruta editable">Editar</button></li>`;
     $('#btn-to-plan').onclick = trackToPlan;
     return;
@@ -293,9 +293,9 @@ function renderWaypointList() {
     const cls = i === 0 ? 'start' : i === n - 1 ? 'end' : '';
     const label = i === 0 ? 'A' : i === n - 1 ? 'B' : i;
     const seg = i < n - 1 ? `<button class="seg-mode ${state.segModes[i] === 'free' ? 'free' : ''}" data-seg="${i}" title="Modo del tramo hasta el siguiente punto">${state.segModes[i] === 'free' ? 'Recta' : 'Senderos'}</button>` : '';
-    return `<li draggable="${!isMobile()}" data-i="${i}"><span class="handle">⋮⋮</span><span class="num ${cls}">${label}</span>
+    return `<li draggable="${!isMobile()}" data-i="${i}"><span class="handle">${icon('i-grip')}</span><span class="num ${cls}">${label}</span>
       <span class="name" data-zoom="${i}" title="${escapeHtml(w.name || '')}">${escapeHtml(w.name || `${w.lat.toFixed(4)}, ${w.lng.toFixed(4)}`)}</span>
-      ${seg}<button class="del" data-del="${i}" title="Eliminar">✕</button></li>`;
+      ${seg}<button class="del" data-del="${i}" title="Eliminar">${icon('i-x')}</button></li>`;
   }).join('');
 }
 
@@ -541,7 +541,7 @@ function renderRoute(full = true) {
     const ang = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
     L.marker([pts[i].lat, pts[i].lon], {
       interactive: false,
-      icon: L.divIcon({ className: '', html: `<div class="dir-arrow" style="transform:rotate(${ang}deg)">➤</div>`, iconSize: [12, 12], iconAnchor: [6, 6] }),
+      icon: L.divIcon({ className: '', html: `<div class="dir-arrow" style="transform:rotate(${ang}deg)"><svg viewBox="0 0 12 12" width="12" height="12"><path d="M2 1.5 11 6 2 10.5 4 6z" fill="currentColor"/></svg></div>`, iconSize: [12, 12], iconAnchor: [6, 6] }),
     }).addTo(routeLayer);
   }
 
@@ -683,7 +683,7 @@ function renderSummary() {
   const cat = !src && CATALOG.find((r) => r.id === state.catalogId);
   $('#route-source').hidden = !src && !cat;
   if (cat) $('#route-source').textContent = `${cat.summary} ${cat.access?.text || ''}`;
-  if (src) $('#route-source').innerHTML = `Ruta señalizada <b>${escapeHtml(src.ref || '')}</b> · ${escapeHtml(src.netLabel)} · datos de OpenStreetMap${src.from && src.to ? `<br>${escapeHtml(src.from)} → ${escapeHtml(src.to)}` : ''}`;
+  if (src) $('#route-source').innerHTML = `Ruta señalizada <b>${escapeHtml(src.ref || '')}</b> · ${escapeHtml(src.netLabel)} · datos de OpenStreetMap${src.from && src.to ? `<br>${escapeHtml(src.from)} ${icon('i-arrow')} ${escapeHtml(src.to)}` : ''}`;
   const hasSac = Object.keys(s.breakdown.sac).some((k) => k !== 'none');
   $('#sac-box').hidden = !hasSac;
   if (hasSac) renderBreakdown('sac', SAC, s.breakdown.sac, s.distance);
@@ -898,11 +898,11 @@ function navUpdate(fix) {
   if (off > 50 && !nav.offAlerted) {
     nav.offAlerted = true;
     navigator.vibrate?.([300, 150, 300]);
-    toast(`⚠ Te has salido de la ruta (${formatDist(off)})`, 5000);
+    toast(`Te has salido de la ruta (${formatDist(off)})`, 5000);
   } else if (off < 30) nav.offAlerted = false;
   if (left < 30 && !nav.arrived) {
     nav.arrived = true;
-    toast('🏁 ¡Has llegado al destino!', 6000);
+    toast('¡Has llegado al destino!', 6000);
     navigator.vibrate?.([200, 100, 200, 100, 400]);
   }
   profile.setHover(i);
@@ -940,7 +940,7 @@ function renderRecording(s) {
   $('#btn-rec-pause').disabled = s.state !== 'recording';
   $('#btn-rec-stop').disabled = s.state === 'idle';
   $('#btn-nav-rec span').textContent = s.state === 'recording' ? 'Pausar' : 'Grabar';
-  $('#rec-status').textContent = { idle: '', recording: '● Grabando…', paused: 'En pausa' }[s.state];
+  $('#rec-status').textContent = { idle: '', recording: 'Grabando…', paused: 'En pausa' }[s.state];
   recLayer.setLatLngs(s.points.map((p) => [p.lat, p.lon]));
   renderHead();
 }
@@ -971,7 +971,7 @@ function currentName() {
 }
 function defaultName() {
   const a = state.waypoints[0]?.name, b = state.waypoints[state.waypoints.length - 1]?.name;
-  if (a && b && a !== b) return `${a.split(',')[0]} → ${b.split(',')[0]}`;
+  if (a && b && a !== b) return `${a.split(',')[0]} – ${b.split(',')[0]}`;
   if (a) return `Ruta circular desde ${a.split(',')[0]}`;
   return `Ruta del ${new Date().toLocaleDateString('es-ES')}`;
 }
@@ -1000,7 +1000,7 @@ function saveCurrent(name = currentName(), extra = {}) {
     if (prevKey === 'draft') photos.movePhotos('draft', saved.id).then(loadPhotos);
     state.name = name;
     $('#route-name').value = name;
-    toast('Ruta guardada ✓');
+    toast('Ruta guardada');
     renderSaved();
   } catch (e) {
     toast(e.message, 5000);
@@ -1087,11 +1087,11 @@ function renderSaved() {
     <li data-id="${r.id}">
       <div class="card-img">${mapThumb(r.track.map((q) => [q[0], q[1]]), thumbLayer())}</div>
       <div class="t">${sportIcon(sp(r.sport))} ${escapeHtml(r.name)}</div>
-      <div class="m">${formatDist(r.stats?.distance)} · ↑${formatElev(r.stats?.up)} · ${r.recorded ? '⏱ ' + formatDuration((r.duration || 0) / 1000) : formatDuration(r.stats?.time)} · ${escapeHtml(r.stats?.difficulty || '')}${r.stats?.shape ? ` · ${SHAPES[r.stats.shape].label}` : ''}
+      <div class="m">${formatDist(r.stats?.distance)} · ${icon('i-up')}${formatElev(r.stats?.up)} · ${r.recorded ? icon('i-rec') + formatDuration((r.duration || 0) / 1000) : formatDuration(r.stats?.time)} · ${escapeHtml(r.stats?.difficulty || '')}${r.stats?.shape ? ` · ${SHAPES[r.stats.shape].label}` : ''}
         <br>${new Date(r.updated).toLocaleDateString('es-ES')} ${r.recorded ? '· grabada' : r.mode === 'track' ? '· importada' : ''}</div>
       <div class="a">
         <button class="btn primary" data-act="open">Abrir</button>
-        <details class="more"><summary class="btn" aria-label="Más opciones">⋯</summary>
+        <details class="more"><summary class="btn" aria-label="Más opciones">${icon('i-more')}</summary>
           <button class="btn" data-act="gpx">GPX</button>
           <button class="btn" data-act="rename">Renombrar</button>
           <button class="btn danger" data-act="del">Borrar</button>
@@ -1230,7 +1230,7 @@ function toLocalInput(d) {
 function renderWeather(w, savedAt) {
   $('#weather').innerHTML = w.map((h) => `<div class="w" title="${h.text} · sensación ${Math.round(h.feels)}° · ráfagas ${Math.round(h.gust)} km/h">
     <span class="small">${new Date(h.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</span>
-    <span class="ic">${h.icon}</span><b>${Math.round(h.temp)}°</b>
+    <span class="ic">${h.icon?.startsWith('<svg') ? h.icon : ''}</span><b>${Math.round(h.temp)}°</b>
     <span class="small">Lluvia ${h.pop ?? 0}%</span><span class="small">${Math.round(h.wind)} km/h</span>
     <span class="small muted">km ${(h.dist / 1000).toFixed(1)}</span></div>`).join('');
   const alerts = weatherAlerts(w);
@@ -1287,11 +1287,11 @@ function renderPois() {
     Object.entries(counts).map(([t, n]) => `<button class="chip ${poiFilter === t ? 'active' : ''}" data-poi="${t}">${POI_TYPES[t]?.label || t} (${n})</button>`).join('');
   const list = pois.filter((p) => !poiFilter || p.type === poiFilter);
   list.forEach((p) => {
-    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: `<div class="poi-marker">${p.ico}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] }) })
+    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: `<div class="poi-marker">${icon(POI_TYPES[p.type]?.ico)}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] }) })
       .bindPopup(`<b>${escapeHtml(p.name)}</b><br>${p.label}${p.ele ? ` · ${Math.round(p.ele)} m` : ''}<br><span class="small muted">km ${(p.along / 1000).toFixed(1)} de la ruta · a ${Math.round(p.off)} m</span>`)
       .addTo(poiLayer);
   });
-  ul.innerHTML = list.map((p) => `<li data-id="${p.id}">${p.ico} <span>${escapeHtml(p.name)}${p.ele ? ` (${Math.round(p.ele)} m)` : ''}</span><span class="d">km ${(p.along / 1000).toFixed(1)}</span></li>`).join('');
+  ul.innerHTML = list.map((p) => `<li data-id="${p.id}">${icon(POI_TYPES[p.type]?.ico)} <span>${escapeHtml(p.name)}${p.ele ? ` (${Math.round(p.ele)} m)` : ''}</span><span class="d">km ${(p.along / 1000).toFixed(1)}</span></li>`).join('');
 }
 $('#poi-chips').addEventListener('click', (e) => {
   const b = e.target.closest('[data-poi]');
@@ -1598,7 +1598,8 @@ const fmtDay = (i) => {
 };
 const chip = (attr, val, label, on) => `<button class="chip ${on ? 'active' : ''}" data-${attr}="${val}">${label}</button>`;
 
-const QUICK = [['level', 'Fácil', '🟢 Fácil'], ['shape', 'circular', '🔁 Circular'], ['feature', 'lagos', '💧 Lagos'], ['feature', 'cima', '⛰️ Cimas'], ['feature', 'playa', '🏖️ Playa'], ['feature', 'bosque', '🌲 Bosque']];
+const QUICK = [['level', 'Fácil', 'i-check'], ['shape', 'circular', 'i-loop'], ['feature', 'lagos', 'i-drop'], ['feature', 'cima', 'i-peak'], ['feature', 'playa', 'i-beach'], ['feature', 'bosque', 'i-tree']]
+  .map(([attr, val, id]) => [attr, val, `${icon(id)} ${attr === 'level' ? val : attr === 'shape' ? 'Circular' : { lagos: 'Lagos', cima: 'Cimas', playa: 'Playa', bosque: 'Bosque' }[val]}`]);
 const thumbLayer = () => BASES.sat || BASES.topo || Object.values(BASES)[0];
 function renderCatalog() {
   $('#quick-chips').innerHTML = QUICK.map(([attr, val, label]) => chip(attr, val, label, attr === 'feature' ? flt.features.has(val) : attr === 'level' ? flt.levels.has(val) : flt.shape === val)
@@ -1848,7 +1849,7 @@ function osmCard(r) {
   div.className = 'map-card';
   div.innerHTML = `<div class="t">${escapeHtml(r.ref ? `${r.ref} · ` : '')}${escapeHtml(r.name)}</div>
     <div class="a">${escapeHtml(r.netLabel)} · OpenStreetMap</div>
-    <div class="m">${r.km ? `<div>${String(r.km).replace('.', ',')} km</div>` : ''}${r.from && r.to ? `<div><span>${escapeHtml(r.from)} → ${escapeHtml(r.to)}</span></div>` : ''}${r.roundtrip ? '<div><span>Circular</span></div>' : ''}</div>
+    <div class="m">${r.km ? `<div>${String(r.km).replace('.', ',')} km</div>` : ''}${r.from && r.to ? `<div><span>${escapeHtml(r.from)} ${icon('i-arrow')} ${escapeHtml(r.to)}</span></div>` : ''}${r.roundtrip ? '<div><span>Circular</span></div>' : ''}</div>
     <button class="btn primary">Abrir ruta</button>`;
   div.querySelector('button').onclick = () => { map.closePopup(); openOsm(r.id); };
   return div;
@@ -2246,7 +2247,7 @@ $('#btn-check-update').onclick = async () => {
     if (r.tab) switchTab(r.tab);
     if (r.snap && isMobile()) setSheet(r.snap);
     if (!isMobile()) document.body.classList.toggle('panel-hidden', !!r.panelHidden);
-    toast(`App actualizada a la versión ${currentVersion()} ✓`, 3000);
+    toast(`App actualizada a la versión ${currentVersion()}`, 3000);
   } catch { /* nada que restaurar */ }
 })();
 
@@ -2255,7 +2256,7 @@ $('#btn-check-update').onclick = async () => {
 // ======================================================================
 let installEvt = null;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('#btn-install').hidden = false; });
-window.addEventListener('appinstalled', () => { $('#btn-install').hidden = true; toast('App instalada ✓'); });
+window.addEventListener('appinstalled', () => { $('#btn-install').hidden = true; toast('App instalada'); });
 $('#btn-install').onclick = async () => {
   if (!installEvt) return;
   installEvt.prompt();
@@ -2520,7 +2521,7 @@ function renderMyStats() {
     <div class="ms-bars" aria-label="Kilómetros por mes">
       ${perMonth.map((v, i) => `<div class="bar" title="${v.toFixed(1)} km"><i style="height:${Math.max(2, (v / max) * 100)}%"></i><span>${months[i].toLocaleDateString('es-ES', { month: 'short' }).replace('.', '')}</span></div>`).join('')}
     </div>
-    ${longest ? `<p class="small muted">La más larga: <b>${escapeHtml(longest.name)}</b> · ${formatDist(longest.stats?.distance)} · ↑${formatElev(longest.stats?.up)}</p>` : ''}`;
+    ${longest ? `<p class="small muted">La más larga: <b>${escapeHtml(longest.name)}</b> · ${formatDist(longest.stats?.distance)} · ${icon('i-up')}${formatElev(longest.stats?.up)}</p>` : ''}`;
   box.hidden = false;
 }
 const renderSavedBase = renderSaved;
@@ -2543,7 +2544,7 @@ $('#btn-offline-area').onclick = async () => {
   const span = $('#btn-offline-area span');
   try {
     const r = await downloadTiles(layers, null, (d, t) => (span.textContent = `${Math.round((d / t) * 100)} % · cancelar`), dlCtrl.signal, tiles);
-    toast(dlCtrl.signal.aborted ? 'Descarga cancelada' : `Zona descargada (${r.total} teselas${r.failed ? `, ${r.failed} fallidas` : ''}) ✓`, 4000);
+    toast(dlCtrl.signal.aborted ? 'Descarga cancelada' : `Zona descargada (${r.total} teselas${r.failed ? `, ${r.failed} fallidas` : ''})`, 4000);
   } catch (e) {
     toast(e.message, 5000);
   } finally {

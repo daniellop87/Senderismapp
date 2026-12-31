@@ -103,3 +103,6 @@ export const downloadFile = (name, content, mime) => saveFile(name, new Blob([co
 export function slugify(s) {
   return (s || 'ruta').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'ruta';
 }
+
+/** Icono vectorial del juego de símbolos de index.html. */
+export const icon = (id) => `<svg class="ico" aria-hidden="true"><use href="#${id}"/></svg>`;

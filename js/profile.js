@@ -216,7 +216,7 @@ export class ElevationProfile {
     if (this.sel) {
       const a = pts[this.sel.a], bb = pts[this.sel.b];
       const { up, down } = ascentDescent(pts, this.sel.a, this.sel.b);
-      txt = `Tramo: ${formatDist(bb.dist - a.dist)} · ↑${formatElev(up)} ↓${formatElev(down)}` + (a.time != null ? ` · ${formatDuration(bb.time - a.time)}` : '');
+      txt = `Tramo: ${formatDist(bb.dist - a.dist)} · subida ${formatElev(up)} · bajada ${formatElev(down)}` + (a.time != null ? ` · ${formatDuration(bb.time - a.time)}` : '');
     }
     this.info.textContent = txt || 'Desliza para explorar · arrastra para medir un tramo';
   }

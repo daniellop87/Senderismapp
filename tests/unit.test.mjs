@@ -162,3 +162,11 @@ test('la app de Android lleva todo lo que su caché sin conexión espera', () =>
   const copied = read('android-app/build.sh').match(/^cp -r (.*) www\/$/m)[1].split(' ').map((f) => f.replace('../', ''));
   for (const f of files) if (f !== './') assert.ok(copied.includes(f.split('/')[0]), f);
 });
+
+test('la interfaz usa iconos vectoriales, no emoticonos', () => {
+  const files = ['index.html', 'comprar.html', 'legal.html', ...['js', 'css'].flatMap((d) => readdirSync(new URL(`../${d}`, import.meta.url)).map((f) => `${d}/${f}`))];
+  for (const f of files) {
+    const code = read(f).split('\n').filter((l) => !/^\s*(\/\/|\/\*|\*)/.test(l)).join('\n');
+    assert.deepEqual(code.match(/[\p{Extended_Pictographic}\u2190-\u21ff\u2300-\u2bff\u2039\u203a\u22ee\u22ef\ufe0f]/gu)?.filter((c) => c !== '©') ?? [], [], f);
+  }
+});
