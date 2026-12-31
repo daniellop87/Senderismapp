@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pro · Senderismapp</title>
+  <link rel="stylesheet" href="css/web.css">
+</head>
+<body>
+  <main>
+    <h1>Camina más lejos</h1>
+    <p>Planificar, grabar y la seguridad son gratis. Pro añade lo que necesitas en la montaña.</p>
+    <div class="plans">
+      <section>
+        <h2>Gratis</h2>
+        <p class="price">0 €</p>
+        <ul>
+          <li>Planificador por senderos</li><li>Grabar y seguir rutas</li><li>Una vuelta circular automática</li>
+          <li>SOS, avisos de meteo y volver al inicio</li><li>GPX y copia de seguridad</li>
+        </ul>
+        <a class="btn" href="./">Abrir la app</a>
+      </section>
+      <section class="pro">
+        <h2>Pro</h2>
+        <p class="price" id="price"></p>
+        <p id="note"></p>
+        <ul id="features"></ul>
+        <div id="choose"></div>
+        <button class="btn main" id="buy" disabled>Comprar Pro</button>
+        <p id="msg" role="status"></p>
+      </section>
+    </div>
+    <p class="small"><a href="legal.html">Aviso legal, privacidad y condiciones</a></p>
+  </main>
+  <script type="module" src="js/buy.js"></script>
+</body>
+</html>

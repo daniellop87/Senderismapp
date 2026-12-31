@@ -349,6 +349,7 @@
       </section>
 
       <footer class="panel-foot small muted">
+        <button class="link-btn" id="btn-pro" hidden>★ Pro</button>
         Enrutado: <a href="https://brouter.de" target="_blank" rel="noopener">BRouter</a> ·
         Datos © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>
         <div class="version-row">Versión <b id="app-version">–</b> <button class="link-btn" id="btn-check-update">Buscar actualizaciones</button></div>
@@ -421,6 +422,18 @@
         <button class="btn" id="lb-close">Cerrar</button>
       </div>
     </div>
+    <dialog id="pro" aria-labelledby="pro-title">
+      <h2 id="pro-title">Pro</h2>
+      <p id="pro-reason"></p>
+      <ul id="pro-list" class="small"></ul>
+      <a class="btn primary" id="pro-buy" href="comprar.html">Ver planes</a>
+      <form id="pro-form">
+        <label class="small muted" for="pro-code">¿Ya has comprado? Introduce tu código</label>
+        <div class="toolbar"><input id="pro-code" placeholder="txn_…" required><button class="btn">Activar</button></div>
+      </form>
+      <p class="small" id="pro-status" role="status"></p>
+      <button class="btn grow" id="pro-close">Cerrar</button>
+    </dialog>
     <dialog id="sos" aria-labelledby="sos-title">
       <h2 id="sos-title">Emergencia</h2>
       <a class="btn sos-call" href="tel:112">Llamar al 112</a>

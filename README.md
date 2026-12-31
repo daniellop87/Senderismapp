@@ -107,6 +107,10 @@ npm i --no-save playwright && npm run test:e2e   # interfaz, con los servidores 
 
 Se ejecutan en cada push a `main`: si alguna falla, no se publica.
 
+## Publicar en tu servidor y versión de pago
+
+El paso a paso (Ubuntu, proveedores, pagos y legal) está en [`server/README.md`](server/README.md). El cobro viene apagado.
+
 ## Estructura
 
 | Fichero | Contenido |

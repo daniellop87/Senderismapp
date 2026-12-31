@@ -1,4 +1,5 @@
 // Cómo llegar en coche al inicio de la ruta (OSRM, con BRouter de reserva).
+import { CONFIG } from './config.js';
 import { fetchRetry } from './utils.js';
 
 /**
@@ -8,7 +9,7 @@ import { fetchRetry } from './utils.js';
  */
 export async function driveRoute(from, to, signal) {
   try {
-    const url = `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
+    const url = `${CONFIG.providers.driving}/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
     const d = await (await fetchRetry(url, { signal }, 2)).json();
     if (d.code !== 'Ok' || !d.routes?.length) throw new Error(d.message || 'Sin ruta en coche');
     const r = d.routes[0];

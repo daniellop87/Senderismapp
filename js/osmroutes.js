@@ -1,12 +1,9 @@
 // Rutas señalizadas de OpenStreetMap (GR, PR, SL, caminos históricos…) vía Overpass.
 // Datos © colaboradores de OpenStreetMap (ODbL).
+import { CONFIG } from './config.js';
 import { fetchRetry, haversine } from './utils.js';
 
-const SERVERS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
-];
+const SERVERS = CONFIG.providers.overpass;
 
 export const NETWORKS = {
   iwn: { label: 'Internacional', short: 'GR', color: '#e4ebe6' },

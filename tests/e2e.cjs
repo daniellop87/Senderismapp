@@ -41,7 +41,7 @@ function meteo(u) {
   const b = await chromium.launch();
   let bad = 0; const errs = [];
   const ok = (n, c, x = '') => { if (!c) bad++; console.log(c ? 'OK   ' : 'FALLO', n, c ? '' : x); };
-  async function open(w, h, hash = '', prefs = {}, mobile = true, noBrouter = false) {
+  async function open(w, h, hash = '', prefs = {}, mobile = true, noBrouter = false, paid = false) {
     const ctx = await b.newContext({ ...(mobile ? devices['iPhone 13'] : {}), viewport: { width: w, height: h }, deviceScaleFactor: 1, geolocation: { latitude: 41.6406, longitude: 2.0186 }, permissions: ['geolocation'], acceptDownloads: true, serviceWorkers: 'block' });
     ctx.down = false; ctx.noBrouter = noBrouter;
     await ctx.route((u) => !u.href.startsWith(base), (r) => {
@@ -56,6 +56,7 @@ function meteo(u) {
       if (u.includes('nominatim')) return json({ display_name: 'La Mola', name: 'La Mola', address: {} });
       return r.fulfill({ body: PNG, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } });
     });
+    if (paid) await ctx.route(`${base}js/config.js`, (r) => r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(path.join(root, 'js/config.js'), 'utf8').replace('enabled: false', 'enabled: true') }));
     await ctx.addInitScript((p) => { if (location.protocol !== 'about:' && !localStorage.getItem('senderismapp.prefs.v1')) localStorage.setItem('senderismapp.prefs.v1', JSON.stringify(p)); }, { onboarded: true, ...prefs });
     const p = await ctx.newPage();
     p.setDefaultTimeout(8000);
@@ -144,6 +145,13 @@ function meteo(u) {
       const p = await open(390, 844, '#r=hike~0~41.64060,2.01860;41.65230,2.00740', {}, true, true);
       await p.waitForFunction(() => window.senderismapp.state.stats, null, { timeout: 30000 });
       ok('ruta con el servidor de reserva', await p.evaluate(() => { const t = senderismapp.state.track; return t.length === 3 && t.every((q) => q.waytype === 'unknown' && q.ele === 600); }));
+    },
+    async 'versión de pago'() {
+      const p = await open(390, 844, '', {}, true, false, true); await p.tab('plan');
+      await p.evaluate(() => document.querySelector('#btn-pro').click()); ok('ventana Pro', await p.isVisible('#pro') && await p.isVisible('#pro-buy')); await p.shot('pro');
+      await p.tap('#pro-close');
+      await p.evaluate(() => document.querySelector('#btn-offline-area').click()); ok('descarga bloqueada sin licencia', await p.isVisible('#pro'));
+      await p.goto(`${base}comprar.html`); await p.waitForSelector('#choose button'); ok('página de compra', /19,99/.test(await p.textContent('#price'))); await p.shot('comprar');
     },
     async 'tema claro y ordenador'() {
       const m = await open(390, 844, R, { theme: 'light' }); await m.route1(); await m.tab('plan'); await m.shot('claro'); ok('tema claro', (await m.evaluate(() => getComputedStyle(document.querySelector('#panel')).backgroundColor)) === 'rgb(255, 255, 255)');

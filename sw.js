@@ -26,6 +26,13 @@ const APP_FILES = [
   'js/polyline.js',
   'js/osmroutes.js',
   'js/version.js',
+  'js/config.js',
+  'js/license.js',
+  'js/pro.js',
+  'js/buy.js',
+  'css/web.css',
+  'comprar.html',
+  'legal.html',
   'js/native.js',
   'js/turns.js',
   'js/backup.js',
@@ -87,7 +94,7 @@ self.addEventListener('fetch', (e) => {
   }
 
   // Ficheros de la app: red primero (para recibir actualizaciones), caché si no hay conexión
-  if (url.origin === self.location.origin) {
+  if (url.origin === self.location.origin && !url.pathname.startsWith('/api/')) {
     e.respondWith(
       // no-cache: se revalida siempre con el servidor (evita la caché HTTP de 10 min de GitHub Pages)
       fetch(req.mode === 'navigate' ? url.href : req, { cache: url.pathname.endsWith('version.json') ? 'no-store' : 'no-cache' })

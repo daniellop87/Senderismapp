@@ -1,0 +1,8 @@
+[Unit]
+Description=Senderal: publicar la última versión
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/senderal/update.env
+ExecStart=/bin/bash /opt/senderal/server/ubuntu/update.sh

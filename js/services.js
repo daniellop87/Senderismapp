@@ -1,4 +1,5 @@
 // Servicios externos: búsqueda de lugares (Nominatim), tiempo (Open-Meteo), puntos de interés (Overpass)
+import { CONFIG } from './config.js';
 import { fetchRetry, haversine } from './utils.js';
 
 // ---------- Geocodificación ----------
@@ -8,7 +9,7 @@ async function nominatim(path) {
   const wait = Math.max(0, lastNominatim + 1100 - Date.now());
   lastNominatim = Date.now() + wait;
   if (wait) await new Promise((r) => setTimeout(r, wait));
-  const res = await fetchRetry(`https://nominatim.openstreetmap.org/${path}&accept-language=es`, {}, 1);
+  const res = await fetchRetry(`${CONFIG.providers.geocoder}/${path}&accept-language=es`, {}, 1);
   return res.json();
 }
 
@@ -64,7 +65,7 @@ export async function dailyForecast(points) {
   const key = points.map((p) => `${p.lat.toFixed(3)},${p.lng.toFixed(3)}`).join('|');
   const hit = dailyCache.get(key);
   if (hit && Date.now() - hit.t < 30 * 60000) return hit.data;
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${points.map((p) => p.lat.toFixed(4)).join(',')}&longitude=${points.map((p) => p.lng.toFixed(4)).join(',')}` +
+  const url = `${CONFIG.providers.weather}/forecast?latitude=${points.map((p) => p.lat.toFixed(4)).join(',')}&longitude=${points.map((p) => p.lng.toFixed(4)).join(',')}` +
     '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_gusts_10m_max&forecast_days=7&timezone=Europe%2FMadrid';
   let data = await (await fetchRetry(url, {}, 2)).json();
   if (!Array.isArray(data)) data = [data];
@@ -102,7 +103,7 @@ export async function routeWeather(pts, startDate) {
   // Horas en la zona horaria del navegador para que coincidan con la hora de salida elegida
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'auto';
   const day = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&elevation=${ele}` +
+  const url = `${CONFIG.providers.weather}/forecast?latitude=${lat}&longitude=${lon}&elevation=${ele}` +
     `&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m` +
     `&timezone=${encodeURIComponent(tz)}&start_date=${day(samples[0].at)}&end_date=${day(samples[samples.length - 1].at)}`;
   const res = await fetchRetry(url, {}, 2);
@@ -150,7 +151,7 @@ export const POI_TYPES = {
   camp_site: { ico: '🏕️', label: 'Camping' },
 };
 
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+const OVERPASS = CONFIG.providers.overpass;
 
 export async function poisAlongRoute(pts, radius = 250) {
   // Simplificar la línea a ~1 punto cada 250 m para la consulta "around"

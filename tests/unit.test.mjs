@@ -86,3 +86,54 @@ test('partir una vuelta por sus puntos aunque el camino se cruce', () => {
   // El punto 1 está cerca del índice 1 y del 5; el 2 cerca del 3: el orden obliga a elegir 1 y 3
   assert.deepEqual(splitAt([[0, 9, 9, 9, 9, 9, 0], [9, 1, 9, 9, 9, 0.5, 9], [9, 9, 9, 0, 9, 9, 9], [0, 9, 9, 9, 9, 9, 0]], 7), [0, 1, 3, 6]);
 });
+
+const { CONFIG } = await import('../js/config.js');
+const { verifyToken } = await import('../js/license.js');
+const worker = (await import('../server/worker.js')).default;
+
+test('no se puede publicar de pago con servicios no aptos para vender', () => {
+  if (!CONFIG.pro.enabled) return;
+  const p = CONFIG.providers;
+  const used = JSON.stringify(p);
+  for (const host of ['api.open-meteo.com', 'brouter.de', 'nominatim.openstreetmap.org', 'overpass-api.de', 'overpass.kumi.systems', 'maps.mail.ru', 'router.project-osrm.org', 'routing.openstreetmap.de']) assert.ok(!used.includes(host), host);
+  assert.ok(p.baseMaps?.topo, 'faltan mapas propios');
+  assert.ok(p.overlays, 'faltan capas propias');
+  assert.ok(CONFIG.pro.api && CONFIG.pro.publicKey && CONFIG.paddle.clientToken);
+  assert.ok(!read('legal.html').includes('class="todo"'), 'legal.html sin completar');
+});
+
+test('licencias: activar, verificar, renovar y rechazar', async () => {
+  const k = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const pub = await crypto.subtle.exportKey('jwk', k.publicKey);
+  const env = { PADDLE_API: 'https://paddle.test', PADDLE_API_KEY: 'x', ALLOWED_ORIGIN: 'https://app.test', PRICE_LIFETIME: 'pri_life', SIGNING_KEY: JSON.stringify(await crypto.subtle.exportKey('jwk', k.privateKey)) };
+  const end = new Date(Date.now() + 30 * 86400000).toISOString();
+  const db = { status: 'active', refunds: [], price: 'pri_life' };
+  const real = globalThis.fetch;
+  globalThis.fetch = async (u) => {
+    const path = new URL(u).pathname;
+    const data = path.startsWith('/transactions/') ? { status: 'completed', subscription_id: path.includes('life') ? null : 'sub_1', items: [{ price: { id: db.price } }] }
+      : path === '/adjustments' ? db.refunds : { status: db.status, current_billing_period: { ends_at: end } };
+    return new Response(JSON.stringify({ data }));
+  };
+  const post = async (path, body) => { const r = await worker.fetch(new Request(`https://api.test${path}`, { method: 'POST', body: JSON.stringify(body) }), env); return [r.status, await r.json()]; };
+  try {
+    const [code, { token }] = await post('/activate', { code: 'txn_0123456789abc' });
+    assert.equal(code, 200);
+    assert.equal((await verifyToken(token, pub)).sub, 'sub_1');
+    assert.equal((await verifyToken(token, pub, Date.now() + 60 * 86400000)).expired, true);
+    const [body, sig] = token.split('.');
+    assert.equal(await verifyToken(`${body}x.${sig}`, pub), null);
+    assert.equal((await post('/refresh', { token }))[0], 200);
+    assert.equal((await post('/refresh', { token: `${body}x.${sig}` }))[0], 400);
+    db.status = 'canceled';
+    assert.equal((await post('/refresh', { token }))[0], 402);
+    assert.equal((await post('/activate', { code: 'txn_life123456789' }))[0], 200);
+    db.price = 'pri_otro';
+    assert.equal((await post('/activate', { code: 'txn_life123456789' }))[0], 402);
+    db.price = 'pri_life'; db.refunds = [{ action: 'refund', status: 'approved' }];
+    assert.equal((await post('/activate', { code: 'txn_life123456789' }))[0], 402);
+    assert.equal((await post('/activate', { code: '../x' }))[0], 400);
+  } finally {
+    globalThis.fetch = real;
+  }
+});

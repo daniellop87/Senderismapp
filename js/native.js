@@ -1,3 +1,4 @@
+import { CONFIG } from './config.js';
 // Puente con la app Android (Capacitor). En la web todo cae a las APIs del navegador.
 const cap = () => window.Capacitor;
 export const isNative = () => !!cap()?.isNativePlatform?.();
@@ -5,7 +6,7 @@ const plugins = {};
 const plugin = (n) => (plugins[n] ??= cap().registerPlugin(n));
 
 /** Dirección pública de la app: dentro de Android location.href es interna y no sirve para compartir. */
-export const PUBLIC_URL = 'https://daniellop87.github.io/Senderismapp/';
+export const PUBLIC_URL = CONFIG.publicUrl;
 export const publicBase = () => (isNative() ? PUBLIC_URL : location.origin + location.pathname);
 
 /** Comparte un texto o enlace. Devuelve 'shared', 'copied' o 'cancelled'. */

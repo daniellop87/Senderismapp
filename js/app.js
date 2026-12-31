@@ -18,6 +18,9 @@ import { turnsOf, nextTurn } from './turns.js';
 import { createBackup, restoreBackup } from './backup.js';
 import { isNative, PUBLIC_URL, publicBase, shareText, saveFile, canSpeak, say } from './native.js';
 import * as osm from './osmroutes.js';
+import { CONFIG } from './config.js';
+import { hasPro, proEnabled } from './license.js';
+import { gate, initPro } from './pro.js';
 import {
   toast, loading, formatDist, formatDuration, formatElev, debounce, escapeHtml, downloadFile, slugify, projectOnSegment, haversine,
 } from './utils.js';
@@ -28,7 +31,7 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 // ======================================================================
 // Mapa y capas
 // ======================================================================
-const BASES = {
+const DEFAULT_BASES = {
   dark: {
     name: 'Oscuro (CARTO)', url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', subdomains: 'abcd', maxNative: 19,
     attribution: '© <a href="https://carto.com/attributions">CARTO</a> · © OpenStreetMap',
@@ -58,11 +61,13 @@ const BASES = {
     attribution: 'Imágenes © Esri, Maxar, Earthstar Geographics',
   },
 };
-const OVERLAYS = {
+const BASES = CONFIG.providers.baseMaps || DEFAULT_BASES;
+const DEFAULT_OVERLAYS = {
   trails: { name: 'Rutas señalizadas (senderismo)', url: 'https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', attribution: '<a href="https://waymarkedtrails.org">Waymarked Trails</a>', opacity: 0.8 },
   mtb: { name: 'Rutas BTT señalizadas', url: 'https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png', attribution: '<a href="https://waymarkedtrails.org">Waymarked Trails</a>', opacity: 0.8 },
   hillshade: { name: 'Sombreado del relieve', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}', attribution: 'Relieve © Esri', opacity: 0.35 },
 };
+const OVERLAYS = CONFIG.providers.overlays || DEFAULT_OVERLAYS;
 
 const prefs = store.getPrefs();
 const map = L.map('map', { zoomControl: true, preferCanvas: true, maxZoom: 19, worldCopyJump: true });
@@ -724,6 +729,7 @@ $('#route-summary').addEventListener('click', (e) => {
 $('#alt-box').addEventListener('click', (e) => {
   const b = e.target.closest('[data-alt]');
   if (!b) return;
+  if (+b.dataset.alt > 0 && !gate('alternatives')) return;
   state.alt = +b.dataset.alt;
   recalc();
 });
@@ -2312,7 +2318,7 @@ async function generateRoundTrip(again = false) {
     rtOptions = [];
     pushHistory();
     // Cada vuelta se enseña en cuanto está: el servidor tarda varios segundos en cada una
-    await Promise.all([0, 120, 240].map(async (b) => {
+    await Promise.all((hasPro() ? [0, 120, 240] : [0]).map(async (b) => {
       try {
         const o = await buildLoop(start, target, b + rtSeed * 47, sport, Date.now() + 12000);
         if (!o) return;
@@ -2323,7 +2329,7 @@ async function generateRoundTrip(again = false) {
     }));
     if (!rtOptions.length) throw new Error('no hay caminos suficientes aquí o el servidor no responde. Prueba de nuevo o desde otro punto');
     $('#btn-rt-again').hidden = false;
-    if (state.rtHash) toast(rtOptions.length > 1 ? `${rtOptions.length} vueltas encontradas: elige la que más te guste` : `Vuelta de ${formatDist(rtOptions[0].total)}`, 4000);
+    if (state.rtHash) toast(rtOptions.length > 1 ? `${rtOptions.length} vueltas encontradas: elige la que más te guste` : `Vuelta de ${formatDist(rtOptions[0].total)}${hasPro() ? '' : ' · con Pro eliges entre tres'}`, 4000);
   } catch (e) {
     toast(`No se pudo generar la vuelta: ${e.message}`, 5000);
   } finally {
@@ -2498,6 +2504,7 @@ renderSaved = function () { renderSavedBase(); renderMyStats(); renderHead(); re
 // ======================================================================
 $('#btn-offline-area').onclick = async () => {
   if (dlCtrl) { dlCtrl.abort(); return; }
+  if (!gate('offline')) return;
   if (!('caches' in window)) return toast('Este navegador no permite mapas sin conexión');
   const b = map.getBounds();
   const z = map.getZoom();
@@ -2581,8 +2588,8 @@ function updateTurn() {
   const box = $('#nav-turn');
   const here = pts[nav.lastIdx]?.dist || 0;
   const t = nav.offAlerted ? null : nextTurn(turns, here);
-  box.hidden = !t;
-  if (!t) return;
+  box.hidden = !t || !hasPro();
+  if (!t || !hasPro()) return;
   const left = t.dist - here;
   $('#nt-arrow').style.transform = `rotate(${t.rot}deg)`;
   $('#nt-text').textContent = t.text;
@@ -2689,7 +2696,7 @@ async function prepareTrip() {
     updateOfflineInfo();
   }
 }
-$('#btn-offline').onclick = prepareTrip;
+$('#btn-offline').onclick = () => { if (dlCtrl || gate('offline')) prepareTrip(); };
 
 // ======================================================================
 // Copia de seguridad
@@ -2775,3 +2782,6 @@ if (!store.getPrefs().onboarded && !location.hash && !isMobile()) {
 
 // Exponer para depuración
 window.senderismapp = { state, map };
+
+// Versión de pago (apagada salvo que js/config.js la active)
+if (proEnabled()) initPro(toast);

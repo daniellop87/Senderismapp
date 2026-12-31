@@ -1,0 +1,17 @@
+[Unit]
+Description=Senderal: servidor de licencias
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=senderal
+EnvironmentFile=/etc/senderal/api.env
+ExecStart=/snap/node/current/bin/node /opt/senderal/server/node.mjs
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,8 @@
+name = "senderismapp-api"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+PADDLE_API = "https://sandbox-api.paddle.com" # en producción: https://api.paddle.com
+ALLOWED_ORIGIN = "https://tudominio.com"
+PRICE_LIFETIME = "" # id del precio de pago único (pri_…)

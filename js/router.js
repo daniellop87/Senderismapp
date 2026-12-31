@@ -1,12 +1,13 @@
 // Enrutado por senderos con BRouter (datos OpenStreetMap + elevación SRTM)
 // y clasificación de tipos de vía / superficie / dificultad SAC.
+import { CONFIG } from './config.js';
 import { isTurn } from './turns.js';
 import { fetchRetry, haversine } from './utils.js';
 
 // Servidor principal: para usar uno propio basta con cambiar esta dirección
-const BROUTER_URL = 'https://brouter.de/brouter';
+const BROUTER_URL = CONFIG.providers.router;
 // Reserva cuando el principal no responde: OSRM de FOSSGIS (sin tipos de vía ni giros, pero por caminos)
-const OSRM_URL = 'https://routing.openstreetmap.de';
+const OSRM_URL = CONFIG.providers.backupRouter;
 const FOOT_PROFILES = new Set(['hiking-mountain', 'hiking-beta']);
 
 export const SPORTS = [
@@ -259,7 +260,7 @@ export async function fillElevation(points, signal) {
     const key = chunk.map((p) => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`).join('|');
     let elev = eleCache.get(key);
     if (!elev) {
-      const url = `https://api.open-meteo.com/v1/elevation?latitude=${chunk.map((p) => p.lat.toFixed(5)).join(',')}&longitude=${chunk.map((p) => p.lon.toFixed(5)).join(',')}`;
+      const url = `${CONFIG.providers.weather}/elevation?latitude=${chunk.map((p) => p.lat.toFixed(5)).join(',')}&longitude=${chunk.map((p) => p.lon.toFixed(5)).join(',')}`;
       const res = await fetchRetry(url, { signal }, 2);
       elev = (await res.json()).elevation;
       eleCache.set(key, elev);
