@@ -36,6 +36,7 @@
       <symbol id="i-parking" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/></symbol>
       <symbol id="i-tree" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 6 10h3l-5 7h16l-5-7h3zM12 17v5"/></symbol>
       <symbol id="i-beach" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11a8 8 0 0 1 16 0zM12 11v7M2 21q5-4 10-3t10 3"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M8 5l11 7-11 7z"/></symbol>
       <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12 5 5L20 6"/></symbol>
       <symbol id="i-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></symbol>
       <symbol id="i-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></symbol>
@@ -373,8 +374,8 @@
           <div class="stat"><span class="v" id="rec-acc">–</span><span class="l">Precisión</span></div>
         </div>
         <div class="toolbar">
-          <button class="btn primary grow" id="btn-rec-start"><svg><use href="#i-rec"/></svg> <span>Iniciar grabación</span></button>
-          <button class="btn" id="btn-rec-pause" disabled><svg><use href="#i-pause"/></svg></button>
+          <button class="btn primary grow" id="btn-rec-start"><svg><use href="#i-rec"/></svg> <span>Empezar ruta</span></button>
+          <button class="btn" id="btn-rec-pause" disabled><svg><use href="#i-pause"/></svg> <span>Pausar</span></button>
           <label class="btn" for="photo-camera" title="Hacer foto"><svg><use href="#i-camera"/></svg> <span class="m-only">Hacer foto</span></label>
           <button class="btn danger" id="btn-rec-stop" disabled><svg><use href="#i-stop"/></svg> <span class="m-only">Terminar</span></button>
         </div>
@@ -419,6 +420,16 @@
       <canvas id="profile-canvas"></canvas>
     </section>
 
+    <!-- Ruta en marcha: siempre visible mientras se graba o se sigue una ruta -->
+    <section id="live-bar" role="region" aria-label="Ruta en marcha" hidden>
+      <div class="live-info">
+        <b id="live-state" role="status"><i class="live-dot"></i><span>Ruta en marcha</span></b>
+        <span class="live-num"><span id="live-time">0:00:00</span> <span id="live-dist">0,00 km</span></span>
+      </div>
+      <button class="live-btn" id="live-toggle"><svg><use href="#i-pause"/></svg><span>Pausar</span></button>
+      <button class="live-btn stop" id="live-stop"><svg><use href="#i-stop"/></svg><span>Terminar</span></button>
+    </section>
+
     <!-- HUD de navegación -->
     <section id="nav-hud" class="glass" hidden>
       <div id="nav-turn" role="status" hidden>
@@ -434,10 +445,8 @@
       <div class="nav-row">
         <button class="btn" id="btn-nav-follow">Seguir: Sí</button>
         <button class="btn" id="btn-nav-voice" title="Avisos por voz"><svg><use href="#i-voice"/></svg> <span>Voz</span></button>
-        <button class="btn" id="btn-nav-home" title="Volver al inicio"><svg><use href="#i-home"/></svg></button>
+        <button class="btn" id="btn-nav-home" title="Volver al inicio"><svg><use href="#i-home"/></svg> Volver</button>
         <label class="btn" for="photo-camera"><svg><use href="#i-camera"/></svg> Foto</label>
-        <button class="btn primary" id="btn-nav-rec"><svg><use href="#i-rec"/></svg> <span>Grabar</span></button>
-        <button class="btn danger" id="btn-nav-stop">Salir</button>
       </div>
     </section>
 

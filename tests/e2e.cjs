@@ -116,7 +116,9 @@ function meteo(u) {
       await p.tap('#fab-sos'); await p.waitForTimeout(500);
       ok('emergencia con coordenadas', /^41\.6\d+, 2\.0\d+$/.test(await p.textContent('#sos-coords')) && (await p.getAttribute('.sos-call', 'href')) === 'tel:112'); await p.shot('sos');
       ok('SMS con la posición', decodeURIComponent(await p.getAttribute('#sos-sms', 'href')).includes('Necesito ayuda'));
-      await p.tap('#sos-close'); await p.tap('#btn-nav-stop'); ok('salir de navegar', await p.isVisible('.tabs'));
+      await p.tap('#sos-close'); ok('ruta en marcha visible', await p.isVisible('#live-bar') && /en marcha/.test(await p.textContent('#live-state'))); await p.shot('marcha');
+      await p.tap('#live-toggle'); ok('pausar', /pausa/i.test(await p.textContent('#live-state'))); await p.shot('pausa'); await p.tap('#live-toggle'); ok('continuar', /en marcha/.test(await p.textContent('#live-state')));
+      await p.tap('#live-stop'); ok('terminar la ruta', await p.isVisible('.tabs') && !(await p.isVisible('#live-bar')));
     },
     async 'vueltas circulares y compartir'() {
       const p = await open(360, 640); ok('mapa inicial', await p.evaluate(() => { const c = senderismapp.map.getCenter(); return c.lat > 41 && c.lng > 1; }));

@@ -860,6 +860,7 @@ function startNav() {
   setTimeout(() => { map.invalidateSize(); profile.draw(); }, 300);
   recorder.watch();
   recorder.lockScreen();
+  if (recorder.state === 'idle') recorder.start(); // seguir una ruta también la graba
   $('#btn-locate').classList.add('active');
   $('#btn-nav-follow').textContent = 'Seguir: Sí';
   if (lastFix) navUpdate(lastFix); else toast('Buscando señal GPS…');
@@ -873,6 +874,7 @@ function stopNav() {
   if (isMobile()) placeLayout();
   recorder.unwatch();
   if (recorder.state !== 'recording') recorder.releaseLock();
+  renderLive();
 }
 function navUpdate(fix) {
   const pts = state.track;
@@ -909,13 +911,9 @@ function navUpdate(fix) {
   if (nav.follow) map.setView([fix.lat, fix.lon], Math.max(map.getZoom(), 16), { animate: true });
 }
 $('#btn-navigate').onclick = startNav;
-$('#btn-nav-stop').onclick = stopNav;
 $('#btn-nav-follow').onclick = () => {
   nav.follow = !nav.follow;
   $('#btn-nav-follow').textContent = `Seguir: ${nav.follow ? 'Sí' : 'No'}`;
-};
-$('#btn-nav-rec').onclick = () => {
-  if (recorder.state === 'recording') { recorder.pause(); } else recorder.start();
 };
 map.on('dragstart', () => {
   if (nav.active && nav.follow) {
@@ -929,6 +927,22 @@ map.on('dragstart', () => {
 // ======================================================================
 const recLayer = L.polyline([], { color: '#3d8560', weight: 5, opacity: 0.95, interactive: false }).addTo(map);
 
+// Barra «ruta en marcha»: estado, tiempo y distancia, con pausa y fin siempre a mano
+function renderLive(s = recorder.summary()) {
+  const on = s.state !== 'idle', paused = s.state === 'paused';
+  $('#live-bar').hidden = !on;
+  document.body.classList.toggle('live', on);
+  document.body.classList.toggle('live-paused', paused);
+  if (!on) return;
+  $('#live-state span').textContent = paused ? 'En pausa' : 'Ruta en marcha';
+  $('#live-time').textContent = formatDuration(s.duration / 1000, true);
+  $('#live-dist').textContent = formatDist(s.dist);
+  $('#live-toggle span').textContent = paused ? 'Continuar' : 'Pausar';
+  $('#live-toggle use').setAttribute('href', paused ? '#i-play' : '#i-pause');
+}
+$('#live-toggle').onclick = () => (recorder.state === 'recording' ? recorder.pause() : recorder.start());
+$('#live-stop').onclick = () => finishRoute();
+
 function renderRecording(s) {
   $('#rec-dist').textContent = formatDist(s.dist);
   $('#rec-time').textContent = formatDuration(s.duration / 1000, true);
@@ -936,10 +950,10 @@ function renderRecording(s) {
   const hours = s.duration / 3600000;
   $('#rec-speed').textContent = hours > 0.01 ? `${(s.dist / 1000 / hours).toFixed(1).replace('.', ',')} km/h` : '–';
   $('#btn-rec-start').disabled = s.state === 'recording';
-  $('#btn-rec-start span').textContent = s.state === 'paused' ? 'Continuar' : 'Iniciar grabación';
+  $('#btn-rec-start span').textContent = s.state === 'paused' ? 'Continuar' : 'Empezar ruta';
   $('#btn-rec-pause').disabled = s.state !== 'recording';
   $('#btn-rec-stop').disabled = s.state === 'idle';
-  $('#btn-nav-rec span').textContent = s.state === 'recording' ? 'Pausar' : 'Grabar';
+  renderLive(s);
   $('#rec-status').textContent = { idle: '', recording: 'Grabando…', paused: 'En pausa' }[s.state];
   recLayer.setLatLngs(s.points.map((p) => [p.lat, p.lon]));
   renderHead();
@@ -947,11 +961,13 @@ function renderRecording(s) {
 
 $('#btn-rec-start').onclick = () => {
   recorder.start();
-  toast('Grabación iniciada');
+  toast('Ruta en marcha');
 };
 $('#btn-rec-pause').onclick = () => recorder.pause();
-$('#btn-rec-stop').onclick = () => {
-  if (!confirm('¿Terminar la grabación?')) return;
+$('#btn-rec-stop').onclick = () => finishRoute();
+function finishRoute() {
+  if (!confirm('¿Terminar la ruta? Se guardará en Mis rutas.')) return;
+  if (nav.active) stopNav();
   const r = recorder.stop();
   recLayer.setLatLngs([]);
   if (r.points.length < 2) return toast('Grabación demasiado corta, no se ha guardado');
@@ -960,7 +976,7 @@ $('#btn-rec-stop').onclick = () => {
   saveCurrent(name, { recorded: true, duration: r.duration });
   if (state.savedId) photos.movePhotos('rec', state.savedId).then(loadPhotos);
   switchTab('routes');
-};
+}
 renderRecording(recorder.summary());
 
 // ======================================================================
@@ -1941,6 +1957,7 @@ function switchTab(name, open = true) {
   renderHead();
   if (open && document.body.classList.contains('panel-hidden')) togglePanel();
   if (open && isMobile() && (name === 'explore' || name === 'routes')) setSheet('full'); // son listas visuales: a pantalla completa
+  if (open && isMobile() && name === 'record') setSheet('mid'); // el botón de empezar, a la vista
 }
 $$('.tab').forEach((t) => t.addEventListener('click', () => {
   // En el móvil, tocar la pestaña activa pliega o despliega el panel
@@ -1971,7 +1988,7 @@ function renderHead() {
     const c = store.listRoutes().length;
     [title, sub, act, icon] = ['Mis rutas', c ? `${c} ${c === 1 ? 'guardada' : 'guardadas'}` : 'Aún no hay ninguna', 'Importar', 'upload'];
   } else if (tab === 'record') {
-    if (rec.state === 'idle') [title, sub, act, icon] = ['Grabar salida', 'Registra tu recorrido con el GPS', 'Iniciar', 'rec'];
+    if (rec.state === 'idle') [title, sub, act, icon] = ['Grabar salida', 'Registra tu recorrido con el GPS', 'Empezar', 'rec'];
     else {
       title = `${formatDist(rec.dist)} · ${formatDuration(rec.duration / 1000, true)}`;
       sub = `${rec.state === 'recording' ? 'Grabando' : 'En pausa'} · +${formatElev(rec.up)}`;
@@ -1990,6 +2007,7 @@ function renderHead() {
   $('#sh-act use').setAttribute('href', `#i-${icon}`);
   $('.tab[data-tab=record]').classList.toggle('recording', rec.state === 'recording');
   document.body.classList.toggle('rec-on', rec.state === 'recording');
+  $('#sh-act').hidden = tab === 'record' && rec.state !== 'idle'; // pausa y fin ya están en la barra de arriba
   document.body.classList.toggle('has-points', state.mode === 'plan' && n > 0);
   $('#fab-undo').hidden = $('#btn-undo').disabled;
 }

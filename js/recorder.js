@@ -85,6 +85,7 @@ export class Recorder {
     this.lockScreen();
     this.tick = setInterval(() => this.onUpdate?.(this.summary()), 1000);
     this.persist();
+    this.onUpdate?.(this.summary()); // que la pantalla cambie al instante
   }
 
   pause() {
