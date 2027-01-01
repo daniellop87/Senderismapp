@@ -381,7 +381,7 @@
 
       <!-- GRABAR -->
       <section class="tab-page" id="tab-record">
-        <p class="hint">Mantén la app abierta para un seguimiento preciso.</p>
+        <p class="hint"><span id="gps-hint">Mantén la app abierta para un seguimiento preciso.</span></p>
         <div class="stats">
           <div class="stat"><span class="v" id="rec-dist">0,00 km</span><span class="l">Distancia</span></div>
           <div class="stat"><span class="v" id="rec-time">0:00:00</span><span class="l">Tiempo</span></div>
@@ -441,6 +441,7 @@
     <section id="live-bar" role="region" aria-label="Ruta en marcha" hidden>
       <div class="live-info">
         <b id="live-state" role="status"><i class="live-dot"></i><span>Ruta en marcha</span></b>
+        <span id="live-gps"></span>
         <span class="live-num"><span id="live-time">0:00:00</span> <span id="live-dist">0,00 km</span></span>
       </div>
       <button class="live-btn" id="live-toggle"><svg><use href="#i-pause"/></svg><span>Pausar</span></button>

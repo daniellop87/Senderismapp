@@ -710,3 +710,8 @@ body.live-paused .live-dot { background: #f0b73f; }
 .roundtrip.sec > summary { padding: 0; }
 .breakdown .link-btn, .bd-head .link-btn { text-decoration: none; font-size: 13px; }
 #btn-navigate { background: var(--accent); border-color: var(--accent); color: #fff; }
+#live-gps { display: flex; align-items: center; gap: 5px; font-size: 12px; opacity: .9; white-space: nowrap; }
+#live-gps::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #5fe39b; }
+#live-gps[data-s=weak]::before, #live-gps[data-s=searching]::before { background: #f0b73f; }
+#live-gps[data-s=lost]::before, #live-gps[data-s=coarse]::before { background: #ff5b4d; }
+#live-gps[data-s=lost], #live-gps[data-s=coarse] { font-weight: 700; }

@@ -199,7 +199,7 @@
   .lb-actions { flex-wrap: wrap; justify-content: center; }
   /* La barra de ruta en marcha ocupa el sitio del buscador */
   body.live #topbar { visibility: hidden; }
-  body.live { --top-h: 62px; }
+  body.live { --top-h: 74px; }
   body.live.navigating #nav-hud .nav-row:nth-child(2) { top: calc(96px + env(safe-area-inset-top)); }
   body.live.navigating #nav-turn { top: calc(182px + env(safe-area-inset-top)); }
   body.live.navigating #toast { top: calc(182px + env(safe-area-inset-top)); }

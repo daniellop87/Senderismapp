@@ -48,6 +48,7 @@ Web app (PWA, se instala en el móvil) para **planificar, seguir y grabar rutas 
 
 **Navegación y grabación**
 - **Navegación** con GPS: distancia restante, hora de llegada, subida restante y **aviso con vibración si te sales de la ruta**.
+- **GPS vigilado:** la barra indica si la señal es buena, débil o se ha perdido; si el GPS se calla, se reinicia solo, y los saltos imposibles se descartan. En iPhone (web) hay que dejar la pantalla encendida: iOS no da la ubicación a una web con la pantalla apagada.
 - **Indicaciones de giro** en pantalla en cada cruce de las rutas planificadas (las trazas importadas o grabadas no las tienen).
 - **Emergencia (SOS)**: llamar al 112 y enviar tu posición por SMS o compartirla.
 - **Avisos por voz** (opcionales): giros, salir y volver a la ruta, cada kilómetro con lo que queda y la subida restante, y la llegada.

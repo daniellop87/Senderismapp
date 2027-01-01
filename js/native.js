@@ -2,6 +2,8 @@ import { CONFIG } from './config.js';
 // Puente con la app Android (Capacitor). En la web todo cae a las APIs del navegador.
 const cap = () => window.Capacitor;
 export const isNative = () => !!cap()?.isNativePlatform?.();
+// El iPad moderno se presenta como Mac: se distingue porque es táctil
+export const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const plugins = {};
 const plugin = (n) => (plugins[n] ??= cap().registerPlugin(n));
 
@@ -65,7 +67,7 @@ export function watchPosition(onPos, onErr) {
     const ready = plugin('LocalNotifications').requestPermissions().catch(() => {});
     const id = ready.then(() => bg.addWatcher({
       backgroundTitle: 'Senderal', backgroundMessage: 'Siguiendo tu posición en la ruta',
-      requestPermissions: true, stale: false, distanceFilter: 3,
+      requestPermissions: true, stale: false, distanceFilter: 0, // también parado: así se sabe que hay señal
     }, (l, err) => {
       if (stopped) return;
       if (err) return onErr(err.code === 'NOT_AUTHORIZED' ? 'Permiso de ubicación denegado' : 'No se puede obtener la ubicación');

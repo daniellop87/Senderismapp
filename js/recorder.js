@@ -1,6 +1,6 @@
 // Grabación de tracks con GPS y seguimiento de posición
 import { haversine } from './utils.js';
-import { watchPosition } from './native.js';
+import { watchPosition, isNative } from './native.js';
 import { getRecording, setRecording } from './storage.js';
 
 export class Recorder {
@@ -20,13 +20,19 @@ export class Recorder {
     this.last = null;
     this.wakeLock = null;
     this.watchers = 0;
+    this.fixAt = 0; // cuándo llegó la última posición
+    this.accuracy = null;
+    this.signal = 'searching'; // searching | good | weak | coarse | lost
+    this.jumps = 0;
 
     const saved = getRecording();
     if (saved?.points?.length) {
       Object.assign(this, saved, { state: 'paused', resumedAt: null });
     }
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && this.state === 'recording') this.lockScreen();
+      if (document.visibilityState !== 'visible') return;
+      if (this.state === 'recording') this.lockScreen();
+      this.resume();
     });
   }
 
@@ -34,8 +40,48 @@ export class Recorder {
   watch() {
     this.watchers++;
     if (this.watchId != null) return;
-    // watchId guarda la función que detiene el seguimiento (en Android sigue con la pantalla apagada)
+    this.fixAt = Date.now();
+    this.signal = 'searching';
+    this.listen();
+    this.health = setInterval(() => this.check(), 5000);
+  }
+
+  // watchId guarda la función que detiene el seguimiento (en la app de Android sigue con la pantalla apagada)
+  listen() {
+    this.listenAt = Date.now();
     this.watchId = watchPosition((pos) => this.handle(pos), (msg) => this.onError?.(msg));
+  }
+
+  /** Vuelve a pedir el GPS: algunos móviles dejan de avisar sin dar ningún error. */
+  restart() {
+    if (this.watchId == null) return;
+    this.watchId();
+    this.listen();
+  }
+
+  /** Vigila que sigan llegando posiciones. */
+  check(now = Date.now()) {
+    if (this.watchId == null) return;
+    const silent = now - this.fixAt;
+    // En la app de Android no se reinicia en segundo plano: el sistema no deja arrancar el servicio desde ahí
+    if (silent > 30000 && now - this.listenAt > 30000 && !(isNative() && document.visibilityState === 'hidden')) this.restart();
+    if (silent > 90000) this.setSignal('lost');
+  }
+
+  /** Al volver a la app: en iPhone y en el navegador el GPS se para con la pantalla apagada. */
+  resume(now = Date.now()) {
+    if (this.watchId == null || isNative()) return;
+    const gap = now - this.fixAt;
+    if (gap < 15000) return;
+    this.restart();
+    if (gap > 60000 && this.state === 'recording') this.onGap?.(gap);
+  }
+
+  setSignal(signal) {
+    if (signal === this.signal) return;
+    this.signal = signal;
+    this.onSignal?.(signal);
+    this.onUpdate?.(this.summary());
   }
 
   unwatch(force = false) {
@@ -43,18 +89,27 @@ export class Recorder {
     if (this.watchers === 0 && this.watchId != null && this.state !== 'recording') {
       this.watchId();
       this.watchId = null;
+      clearInterval(this.health);
     }
   }
 
   handle(pos) {
     const { latitude: lat, longitude: lon, altitude, accuracy, speed, heading } = pos.coords;
     const fix = { lat, lon, ele: altitude, accuracy, speed, heading, ts: pos.timestamp };
+    this.fixAt = Date.now();
+    this.accuracy = accuracy;
+    // Más de 500 m de error: casi siempre es que el móvil solo comparte la ubicación aproximada
+    this.setSignal(accuracy > 500 ? 'coarse' : accuracy > 25 ? 'weak' : 'good');
     this.onPosition?.(fix);
     if (this.state !== 'recording') return;
     if (accuracy > 40) return; // descartar posiciones poco precisas
     if (this.last) {
       const d = haversine([this.last.lat, this.last.lon], [lat, lon]);
       if (d < Math.max(4, accuracy / 3)) return; // filtro de ruido parado
+      // Saltos imposibles (rebotes en paredes y bosque). Si insiste, es que de verdad está allí
+      const secs = (pos.timestamp - this.last.ts) / 1000;
+      if (d > 100 && secs > 0 && d / secs > 45 && ++this.jumps < 3) return;
+      this.jumps = 0;
       this.dist += d;
     }
     if (altitude != null) {
@@ -79,6 +134,7 @@ export class Recorder {
       this.elapsed = 0;
       this.startedAt = Date.now();
     }
+    if (this.state === 'paused') this.last = null; // lo recorrido en pausa no cuenta
     this.state = 'recording';
     this.resumedAt = Date.now();
     this.watch();
@@ -116,7 +172,7 @@ export class Recorder {
   }
 
   summary(fix) {
-    return { state: this.state, dist: this.dist, up: this.up, duration: this.duration(), fix, points: this.points };
+    return { state: this.state, dist: this.dist, up: this.up, duration: this.duration(), fix, points: this.points, signal: this.signal, accuracy: this.accuracy };
   }
 
   persist() {

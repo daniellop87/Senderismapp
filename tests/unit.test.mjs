@@ -170,3 +170,31 @@ test('la interfaz usa iconos vectoriales, no emoticonos', () => {
     assert.deepEqual(code.match(/[\p{Extended_Pictographic}\u2190-\u21ff\u2300-\u2bff\u2039\u203a\u22ee\u22ef\ufe0f]/gu)?.filter((c) => c !== '©') ?? [], [], f);
   }
 });
+
+test('GPS: reinicia si se calla, avisa sin señal, descarta saltos y avisa de cortes', async () => {
+  let watches = 0, cleared = 0, send;
+  const store = new Map();
+  Object.assign(globalThis, {
+    localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) },
+    window: {}, document: { addEventListener: () => {}, visibilityState: 'visible' },
+  });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { geolocation: { watchPosition: (ok) => { send = ok; return ++watches; }, clearWatch: () => { cleared++; } } } });
+  const { Recorder } = await import('../js/recorder.js');
+  const gaps = [];
+  const r = new Recorder({});
+  r.onGap = (ms) => gaps.push(ms);
+  const at = (lat, ts, accuracy = 8) => send({ coords: { latitude: lat, longitude: 2, altitude: 100, accuracy }, timestamp: ts });
+  r.start();
+  at(41, 1000); assert.equal(r.signal, 'good');
+  at(41.0001, 11000); assert.equal(r.points.length, 2);
+  at(41.02, 12000); assert.equal(r.points.length, 2, 'salto de 2 km en un segundo');
+  at(41.0002, 21000); assert.equal(r.points.length, 3);
+  at(41.0003, 31000, 900); assert.equal(r.signal, 'coarse'); assert.equal(r.points.length, 3);
+  r.check(Date.now() + 40000); assert.equal(watches, 2); assert.equal(cleared, 1);
+  r.check(Date.now() + 100000); assert.equal(r.signal, 'lost');
+  r.resume(Date.now() + 120000); assert.equal(gaps.length, 1);
+  r.pause(); r.start();
+  const dist = r.dist;
+  at(41.01, 900000); assert.equal(r.dist, dist, 'lo recorrido en pausa no suma');
+  r.stop(); assert.equal(watches, cleared);
+});

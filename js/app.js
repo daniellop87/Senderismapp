@@ -16,7 +16,7 @@ import { CATALOG_TRACKS } from './catalog-tracks.js';
 import { decode, encode, simplify } from './polyline.js';
 import { turnsOf, nextTurn } from './turns.js';
 import { createBackup, restoreBackup } from './backup.js';
-import { isNative, PUBLIC_URL, publicBase, shareText, saveFile, canSpeak, say } from './native.js';
+import { isNative, PUBLIC_URL, publicBase, shareText, saveFile, canSpeak, say, isIOS } from './native.js';
 import * as osm from './osmroutes.js';
 import { mapThumb, loadRoutePhotos, routePhoto } from './thumbs.js';
 import { CONFIG } from './config.js';
@@ -940,11 +940,26 @@ function renderLive(s = recorder.summary()) {
   $('#live-state span').textContent = paused ? 'En pausa' : 'Ruta en marcha';
   // parpadeo al ritmo del reloj: una animación continua gasta batería y puede bloquear la app con la pantalla apagada
   $('.live-dot').classList.toggle('off', !paused && !document.hidden && Math.floor(s.duration / 1000) % 2 === 1);
+  const gps = $('#live-gps');
+  gps.dataset.s = s.signal;
+  gps.textContent = { searching: 'Buscando GPS…', good: 'GPS bueno', weak: 'GPS débil', coarse: 'Ubicación aproximada', lost: 'Sin señal GPS' }[s.signal];
   $('#live-time').textContent = formatDuration(s.duration / 1000, true);
   $('#live-dist').textContent = formatDist(s.dist);
   $('#live-toggle span').textContent = paused ? 'Continuar' : 'Pausar';
   $('#live-toggle use').setAttribute('href', paused ? '#i-play' : '#i-pause');
 }
+// Avisos del GPS: solo con una ruta o navegación en marcha
+const gpsAlert = (msg) => { navigator.vibrate?.([300, 150, 300]); toast(msg, 8000); };
+recorder.onSignal = (signal) => {
+  if (recorder.state !== 'recording' && !nav.active) return;
+  if (signal === 'lost') gpsAlert('Sin señal GPS. Sal a un sitio despejado y comprueba que la ubicación está activada.');
+  if (signal === 'coarse') gpsAlert(isIOS() ? 'Ubicación aproximada: activa «Ubicación exacta» en Ajustes, Privacidad, Localización.' : 'Ubicación aproximada: activa la ubicación precisa en los permisos.');
+};
+recorder.onGap = (ms) => gpsAlert(`La app estuvo en segundo plano ${Math.max(1, Math.round(ms / 60000))} min: ese tramo no se ha grabado.`);
+// En el navegador (iPhone o Android) el GPS se para con la pantalla apagada; la app de Android no
+$('#gps-hint').textContent = isNative() ? 'Puedes apagar la pantalla: se sigue grabando.'
+  : isIOS() ? 'En iPhone, deja la app abierta y la pantalla encendida: apagada no se graba.'
+  : 'Deja la pantalla encendida. Para grabar con ella apagada, instala la app de Android.';
 $('#live-toggle').onclick = () => (recorder.state === 'recording' ? recorder.pause() : recorder.start());
 $('#live-stop').onclick = () => finishRoute();
 
@@ -966,7 +981,7 @@ function renderRecording(s) {
 
 $('#btn-rec-start').onclick = () => {
   recorder.start();
-  toast('Ruta en marcha');
+  toast(!isNative() && isIOS() ? 'Ruta en marcha. En iPhone, no apagues la pantalla.' : 'Ruta en marcha', 5000);
 };
 $('#btn-rec-pause').onclick = () => recorder.pause();
 $('#btn-rec-stop').onclick = () => finishRoute();
