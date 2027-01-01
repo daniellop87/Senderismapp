@@ -1,0 +1,7 @@
+{
+  "appId": "io.github.daniellop87.senderismapp",
+  "appName": "Senderal",
+  "webDir": "www",
+  "backgroundColor": "#0e1a14",
+  "android": { "useLegacyBridge": true }
+}

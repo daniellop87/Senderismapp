@@ -1,0 +1,14 @@
+/* Páginas de compra y legales */
+body { margin: 0; background: #0e1a14; color: #e4ebe6; font: 16px/1.55 Inter, system-ui, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 32px 18px; }
+a { color: #9fcdb2; }
+.plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+section { background: #132219; border: 1px solid #223829; border-radius: 16px; padding: 20px; }
+section.pro { border-color: #3d8560; }
+.price { font-size: 34px; font-weight: 700; margin: 0; }
+.btn { display: inline-block; border: 1px solid #2d4835; background: #192c21; color: #e4ebe6; border-radius: 10px; padding: 10px 14px; margin: 4px 4px 0 0; font: inherit; text-decoration: none; cursor: pointer; }
+.btn[aria-pressed=true], .btn.main { background: #2f6b4a; border-color: #3d8560; color: #fff; }
+.btn.main { display: block; width: 100%; box-sizing: border-box; text-align: center; margin-top: 14px; }
+.btn:disabled { opacity: .45; cursor: default; }
+.small { font-size: 13px; }
+.todo { color: #e6c778; }

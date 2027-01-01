@@ -1,0 +1,10 @@
+name = "senderismapp-api"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_ORIGIN = "https://tudominio.com"
+APP_URL = "https://tudominio.com/"
+PRICE_YEARLY = "" # ids de precio de Stripe (price_…)
+PRICE_MONTHLY = ""
+PRICE_LIFETIME = ""

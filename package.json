@@ -1,0 +1,9 @@
+{
+  "name": "senderismapp",
+  "private": true,
+  "description": "Solo para las pruebas y la app Android; la web no necesita compilación.",
+  "scripts": {
+    "test": "node --test tests/unit.test.mjs",
+    "test:e2e": "node tests/e2e.cjs"
+  }
+}

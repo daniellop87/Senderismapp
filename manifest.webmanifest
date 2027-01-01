@@ -1,0 +1,17 @@
+{
+  "name": "Senderal · Rutas de senderismo",
+  "short_name": "Senderal",
+  "description": "Planifica, sigue y graba rutas de senderismo por senderos reales.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0e1a14",
+  "theme_color": "#0e1a14",
+  "lang": "es",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
