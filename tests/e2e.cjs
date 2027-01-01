@@ -106,6 +106,17 @@ function meteo(u) {
       ok('sin conexión se conserva la traza', s.n === len && s.id && !s.free, JSON.stringify([len, s]));
       await p.waitForFunction(() => /previsión guardada/.test(document.querySelector('#wx-alerts').textContent), null, { timeout: 20000 }).then(() => ok('previsión guardada', true), () => ok('previsión guardada', false));
     },
+    async 'explorar en el mapa'() {
+      const p = await open(390, 844); await p.tab('explore');
+      await p.route(/overpass/, (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ elements: [1, 2].map((i) => ({ id: i, tags: { ref: `GR ${i}`, name: 'Sender', network: 'nwn', distance: '12' }, members: [{ type: 'way', geometry: [{ lat: 41.6 + i / 100, lon: 2.3 }, { lat: 41.62 + i / 100, lon: 2.32 }] }] })) }) }));
+      await p.tap('#quick-chips [data-feature=lagos]'); ok('filtro visible y quitable', await p.isVisible('#active-chips .pill'));
+      await p.tap('#active-chips [data-clear]'); ok('quitar filtros', !(await p.isVisible('#active-chips')) && (await p.locator('#catalog-list li[data-id]').count()) === 18);
+      await p.tap('#explore-mode [data-mode=map]'); await p.waitForTimeout(500);
+      await p.evaluate(() => { document.querySelector('#panel').style.transition = 'none'; senderismapp.map.setView([41.62, 2.31], 13, { animate: false }); });
+      await p.touchscreen.tap(195, 240); await p.waitForSelector('#near-list li[data-key]');
+      ok('resultados numerados en lista y mapa', (await p.locator('#near-list li[data-key^=o]').count()) === 2 && (await p.locator('.num-marker').count()) >= 2); await p.shot('mapa');
+      await p.tap('#near-list li[data-key=o2]'); await p.waitForTimeout(500); ok('elegir una ruta la destaca', await p.isVisible('#near-list li.sel [data-go]') && (await p.locator('.num-marker.sel').count()) === 1); await p.shot('elegida');
+    },
     async 'navegación, giros y emergencia'() {
       const p = await open(390, 844, '#r=hike~0~41.64060,2.01860;41.65230,2.00740'); await p.route1(); await p.waitForTimeout(500);
       await p.tap('#sh-act'); await p.waitForTimeout(1500);

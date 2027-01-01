@@ -116,7 +116,7 @@
   #profile-canvas { touch-action: pan-y; }
 
   /* ---------- Explorar ---------- */
-  .explore-tools, #explore-bar { display: none !important; }
+  #explore-bar { display: none !important; }
   #more-filters { margin: 4px 0 8px; border-bottom: 1px solid var(--line); }
   #more-filters > summary { display: flex; align-items: center; gap: 8px; min-height: 46px; font-size: 14.5px; list-style: none; color: var(--fg); }
   #more-filters > summary::-webkit-details-marker { display: none; }
@@ -124,10 +124,8 @@
   #more-filters > summary::after { content: ""; width: 16px; height: 16px; margin-left: auto; background: var(--muted); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 5 7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 5 7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat; transition: transform .2s; }
   #more-filters[open] > summary::after { transform: rotate(90deg); }
   #filter-count { background: var(--accent); border-radius: 11px; min-width: 22px; line-height: 22px; text-align: center; font-size: 12.5px; }
-  #tab-explore > h4 { margin: 4px 0 10px; }
   .catalog-list li > .a { font-size: 13.5px; color: var(--muted); }
   .catalog-list li > .t { font-size: 18px; }
-  .near-list li { min-height: 60px; }
   .near-list .n { font-size: 15px; white-space: normal; }
   .near-list .s { font-size: 13px; }
   .near-list .ref { font-size: 12px; }

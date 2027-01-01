@@ -322,16 +322,19 @@
 
       <!-- EXPLORAR -->
       <section class="tab-page" id="tab-explore">
-        <div class="explore-tools">
-          <button class="btn grow" id="btn-osm-area"><svg><use href="#i-search"/></svg> Rutas señalizadas en esta zona</button>
-          <p class="small muted">O toca cualquier punto del mapa para ver las rutas que pasan cerca.</p>
+        <div class="modes" id="explore-mode" role="tablist">
+          <button data-mode="featured" class="active"><svg><use href="#i-peak"/></svg> Destacadas</button>
+          <button data-mode="map"><svg><use href="#i-compass"/></svg> En el mapa</button>
         </div>
-        <div id="near-box" hidden>
-          <div class="bd-head"><h4 id="near-title">Rutas cerca del punto</h4><button class="link-btn" id="near-close">Cerrar</button></div>
-          <ul id="near-list" class="near-list"></ul>
-          <div class="divider"></div>
+        <div id="mode-map" hidden>
+          <p class="near-help" id="near-help"><svg><use href="#i-locate"/></svg><span><b>Toca el mapa</b>y verás las rutas señalizadas que pasan cerca.</span></p>
+          <button class="btn grow" id="btn-osm-area"><svg><use href="#i-search"/></svg> Buscar en todo lo que se ve</button>
+          <div id="near-box" hidden>
+            <h4 id="near-title"></h4>
+            <ul id="near-list" class="near-list"></ul>
+          </div>
         </div>
-        <h4>Rutas clásicas de Cataluña</h4>
+        <div id="mode-featured">
         <div class="filters">
           <div class="chips" id="quick-chips"></div>
           <details id="more-filters"><summary><svg><use href="#i-filter"/></svg> Más filtros <b id="filter-count" hidden></b></summary>
@@ -342,11 +345,14 @@
           <div class="filter"><span class="flabel">Tiempo</span><div class="chips" id="day-chips"></div>
             <label class="check"><input type="checkbox" id="good-weather"> Solo rutas con buen tiempo ese día</label>
           </div>
+          <button class="btn primary" id="btn-apply-filters">Ver rutas</button>
           </details>
+          <div class="chips" id="active-chips" hidden></div>
         </div>
         <div class="catalog-count small muted" id="catalog-count"></div>
         <ul id="catalog-list" class="catalog-list"></ul>
         <p class="small muted">Selección propia de rutas clásicas. El trazado se calcula por los senderos de OpenStreetMap al abrirla; comprueba siempre el estado del camino y la meteo antes de salir.</p>
+        </div>
       </section>
 
       <!-- MIS RUTAS -->
